@@ -1,0 +1,16 @@
+project_id = "halocloset-tracker"
+[api]
+enabled = true
+schemas = ["public", "graphql_public"]
+[db]
+major_version = 17
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/callback"]
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+[storage]
+enabled = true
+file_size_limit = "10MiB"
