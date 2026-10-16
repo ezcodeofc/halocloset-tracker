@@ -27,6 +27,27 @@ export async function POST(request: NextRequest) {
       case 'item':
         result = await db.rpc('edit_item', { p_workspace: workspace, p_data: payload });
         break;
+      case 'purchase_price':
+        result = await db.rpc('correct_purchase_price', {
+          p_workspace: workspace,
+          p_item: payload.item_id,
+          p_purchase_pence: payload.purchase_pence,
+        });
+        break;
+      case 'void_purchase':
+        result = await db.rpc('void_purchase', {
+          p_workspace: workspace,
+          p_lot: payload.lot_id,
+          p_reason: payload.reason,
+        });
+        break;
+      case 'archive':
+        result = await db.rpc('archive_item', {
+          p_workspace: workspace,
+          p_item: payload.item_id,
+          p_reason: payload.reason,
+        });
+        break;
       case 'sale':
         result = await db.rpc('record_sale', { p_workspace: workspace, p_data: payload });
         break;

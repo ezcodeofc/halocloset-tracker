@@ -6,9 +6,10 @@ const userA = '00000000-0000-4000-8000-000000000001',
   userB = '00000000-0000-4000-8000-000000000002',
   userC = '00000000-0000-4000-8000-000000000003';
 let wA: string, wB: string;
-async function identity(user: string, email = 'owner@example.com') {
+let upgradeBefore: unknown[], upgradeAfter: unknown[];
+async function identity(user: string, email = 'owner@example.com', provider = 'email') {
   await db.exec(
-    `reset role; set role authenticated; select set_config('request.jwt.claim.sub','${user}',false); select set_config('request.jwt.claim.email','${email}',false);`,
+    `reset role; set role authenticated; select set_config('request.jwt.claim.sub','${user}',false); select set_config('request.jwt.claim.email','${email}',false); select set_config('request.jwt.claim.provider','${provider}',false);`,
   );
 }
 async function rpc(name: string, args: unknown[] = []) {
@@ -69,11 +70,103 @@ beforeAll(async () => {
   wA = await rpc('create_workspace', ['Business A']);
   await identity(userB, 'other@example.com');
   wB = await rpc('create_workspace', ['Business B']);
+  await identity(userA);
+  const existingLot = await purchase(wA, 1);
+  const existingSale = await sell((await items(existingLot))[0].id);
+  await rpc('record_payout', [wA, existingSale, '2026-04-08']);
+  await rpc('reverse_sale', [wA, existingSale, '2026-04-09', 'refunded']);
+  const financialRows = async () =>
+    Promise.all(
+      ['purchase_lots', 'inventory_items', 'sales', 'sale_lines', 'expenses', 'audit_events'].map(
+        async (table) =>
+          (
+            await db.query(
+              `select to_jsonb(t)-'voided_at'-'voided_by'-'void_reason'-'archived_at'-'archived_by'-'archive_reason' as row from public.${table} t order by id`,
+            )
+          ).rows,
+      ),
+    );
+  upgradeBefore = await financialRows();
+  await db.exec('reset role');
+  await db.exec(readFileSync('supabase/migrations/202610150001_inventory_corrections.sql', 'utf8'));
+  await identity(userA);
+  upgradeAfter = await financialRows();
 });
 afterAll(async () => {
   await db?.close();
 });
 describe('committed PostgreSQL migration with real RLS, local auth/storage fixtures', () => {
+  it('upgrades existing purchases, refunded sales and audits without rewriting their data', () => {
+    expect(upgradeAfter).toEqual(upgradeBefore);
+  });
+  it.each([1, 3])(
+    'keeps original database creation dates through a %i-item lifecycle',
+    async (count) => {
+      await identity(userA);
+      const lot = await purchase(wA, count);
+      const rows = await items(lot);
+      const dates = async () =>
+        (
+          await db.query(
+            'select id,created_at::text from public.inventory_items where lot_id=$1 order by id',
+            [lot],
+          )
+        ).rows;
+      const original = await dates();
+      expect(original).toHaveLength(count);
+      expect(
+        (
+          await db.query<{ correct: boolean }>(
+            `select bool_and(i.created_at=l.created_at and l.purchased_on='2026-04-01'::date
+        and i.created_at between now()-interval '1 minute' and now()) as correct
+        from public.inventory_items i join public.purchase_lots l on l.id=i.lot_id where l.id=$1`,
+            [lot],
+          )
+        ).rows[0].correct,
+      ).toBe(true);
+      if (count === 1) await rpc('correct_purchase_price', [wA, rows[0].id, 8000]);
+      else
+        await rpc('allocate_lot', [
+          wA,
+          lot,
+          JSON.stringify(rows.map((r, n) => ({ id: r.id, cost_pence: n ? 2500 : 5000 }))),
+        ]);
+      await rpc('edit_item', [
+        wA,
+        JSON.stringify({
+          id: rows[0].id,
+          title: 'Later photo',
+          status: 'listed',
+          photo_path: `${wA}/later.jpg`,
+          created_at: '2099-01-01T00:00:00Z',
+        }),
+      ]);
+      expect(await dates()).toEqual(original);
+      const sale = await sell(rows[0].id);
+      expect(await dates()).toEqual(original);
+      await rpc('record_payout', [wA, sale, '2026-04-08']);
+      await rpc('reverse_sale', [wA, sale, '2026-04-09', 'refunded']);
+      await rpc('archive_item', [wA, rows[0].id, 'Damaged return']);
+      expect(await dates()).toEqual(original);
+      expect(
+        (
+          await db.query<{ purchased: string }>(
+            'select purchased_on::text as purchased from public.purchase_lots where id=$1',
+            [lot],
+          )
+        ).rows[0].purchased,
+      ).toBe('2026-04-01');
+      expect(
+        (
+          await db.query<{ sold: string }>(
+            'select sold_on::text as sold from public.sales where id=$1',
+            [sale],
+          )
+        ).rows[0].sold,
+      ).toBe('2026-04-06');
+    },
+  );
+  // Provider metadata is immaterial to RLS: invitations depend on authenticated email + uid.
   it('isolates businesses for reads and rejects unauthorised writes', async () => {
     await identity(userA);
     await purchase();
@@ -243,5 +336,386 @@ describe('committed PostgreSQL migration with real RLS, local auth/storage fixtu
     await rpc('record_payout', [wA, sale, '2026-04-08']);
     await expect(rpc('reverse_sale', [wA, sale, '2026-04-07', 'refunded'])).rejects.toThrow();
     await rpc('reverse_sale', [wA, sale, '2026-04-09', 'refunded']);
+  });
+  it('lets a new Google owner invite an existing account without changing its old workspaces', async () => {
+    await identity(userA);
+    const oldTest = await rpc('create_workspace', ['HaloCloset Test fixture']);
+    const oldMembers = (
+      await db.query(
+        'select * from public.workspace_members where workspace_id in ($1,$2) order by workspace_id,user_id',
+        [wA, oldTest],
+      )
+    ).rows;
+    const oldFinancial = (
+      await db.query('select * from public.purchase_lots where workspace_id=$1 order by id', [wA])
+    ).rows;
+    await identity(userB, 'friend@example.com', 'google');
+    const friendWorkspace = await rpc('create_workspace', ['Friend HaloCloset fixture']);
+    await rpc('invite_member', [friendWorkspace, 'OWNER@example.com']);
+    const inv = (
+      await db.query<{ id: string }>(
+        'select id from public.workspace_invitations where workspace_id=$1',
+        [friendWorkspace],
+      )
+    ).rows[0];
+    await identity(userC, 'wrong@example.com', 'google');
+    expect(
+      (await db.query('select * from public.workspace_invitations where id=$1', [inv.id])).rows,
+    ).toHaveLength(0);
+    await expect(rpc('accept_invitation', [inv.id])).rejects.toThrow(/invitation/i);
+    await identity(userA, 'Owner@Example.com', 'google');
+    expect(
+      (await db.query('select * from public.workspace_invitations where id=$1', [inv.id])).rows,
+    ).toHaveLength(1);
+    expect(await rpc('accept_invitation', [inv.id])).toBe(friendWorkspace);
+    await expect(rpc('accept_invitation', [inv.id])).rejects.toThrow(/invitation/i);
+    expect(
+      (
+        await db.query(
+          'select role from public.workspace_members where workspace_id=$1 and user_id=$2',
+          [friendWorkspace, userA],
+        )
+      ).rows,
+    ).toEqual([{ role: 'member' }]);
+    await expect(rpc('invite_member', [friendWorkspace, 'third@example.com'])).rejects.toThrow(
+      /Only owners/,
+    );
+    const memberLot = await purchase(friendWorkspace, 1);
+    const memberItem = (await items(memberLot))[0];
+    await identity(userB, 'friend@example.com', 'google');
+    expect((await items(memberLot))[0].id).toBe(memberItem.id);
+    const sale = await sell(memberItem.id, friendWorkspace);
+    const ownerLot = await purchase(friendWorkspace, 3);
+    await identity(userA);
+    expect(await items(ownerLot)).toHaveLength(3);
+    await rpc('record_payout', [friendWorkspace, sale, '2026-04-08']);
+    expect(
+      (await db.query('select payout_on::text from public.sales where id=$1', [sale])).rows,
+    ).toEqual([{ payout_on: '2026-04-08' }]);
+    expect(
+      (
+        await db.query(
+          'select * from public.workspace_members where workspace_id in ($1,$2) order by workspace_id,user_id',
+          [wA, oldTest],
+        )
+      ).rows,
+    ).toEqual(oldMembers);
+    expect(
+      (await db.query('select * from public.purchase_lots where workspace_id=$1 order by id', [wA]))
+        .rows,
+    ).toEqual(oldFinancial);
+    await identity(userB, 'friend@example.com', 'google');
+    expect(
+      (
+        await db.query('select * from public.inventory_items where workspace_id in ($1,$2)', [
+          wA,
+          oldTest,
+        ])
+      ).rows,
+    ).toHaveLength(0);
+    await expect(purchase(wA)).rejects.toThrow(/access denied/i);
+  });
+  it('rejects expired invitations even when the Google email matches', async () => {
+    await identity(userB, 'friend@example.com', 'google');
+    await rpc('invite_member', [wB, 'expired@example.com']);
+    await db.exec('reset role');
+    const inv = (
+      await db.query<{ id: string }>(
+        "update public.workspace_invitations set expires_at=now()-interval '1 day' where workspace_id=$1 and email='expired@example.com' returning id",
+        [wB],
+      )
+    ).rows[0];
+    await identity(userC, 'expired@example.com', 'google');
+    expect(
+      (await db.query('select * from public.workspace_invitations where id=$1', [inv.id])).rows,
+    ).toHaveLength(0);
+    await expect(rpc('accept_invitation', [inv.id])).rejects.toThrow(/invitation/i);
+  });
+});
+
+describe('inventory correction RPCs with PostgreSQL permissions and RLS', () => {
+  it('atomically corrects a standalone price, retains acquisition costs and audits both amounts', async () => {
+    await identity(userA);
+    const lot = await rpc('create_purchase', [
+      wA,
+      JSON.stringify({
+        title: 'Correction',
+        purchased_on: '2026-04-01',
+        purchase_pence: 1000,
+        additional_pence: 125,
+        count: 1,
+      }),
+    ]);
+    const item = (await items(lot))[0];
+    await rpc('correct_purchase_price', [wA, item.id, 800]);
+    expect((await items(lot))[0].cost_pence).toBe(925);
+    expect(
+      (
+        await db.query(
+          'select purchase_pence::integer,additional_pence::integer from public.purchase_lots where id=$1',
+          [lot],
+        )
+      ).rows,
+    ).toEqual([{ purchase_pence: 800, additional_pence: 125 }]);
+    const events = (
+      await db.query<{
+        before_data: { purchase_pence?: number; cost_pence?: number };
+        after_data: { purchase_pence?: number; cost_pence?: number };
+        actor_id: string;
+      }>(
+        "select before_data,after_data,actor_id from public.audit_events where record_id in ($1,$2) and operation='UPDATE' order by id",
+        [lot, item.id],
+      )
+    ).rows;
+    expect(events.map((e) => e.actor_id)).toEqual([userA, userA]);
+    expect(
+      events.map((e) => [
+        e.before_data.purchase_pence ?? e.before_data.cost_pence,
+        e.after_data.purchase_pence ?? e.after_data.cost_pence,
+      ]),
+    ).toEqual([
+      [1000, 800],
+      [1125, 925],
+    ]);
+    for (const value of [null, -1, 100000001])
+      await expect(rpc('correct_purchase_price', [wA, item.id, value])).rejects.toThrow(/Invalid/);
+    expect((await items(lot))[0].cost_pence).toBe(925);
+  });
+
+  it('rolls back the lot price and audit if the item write fails', async () => {
+    await identity(userA);
+    const lot = await purchase(wA, 1),
+      item = (await items(lot))[0];
+    const before = (
+      await db.query('select * from public.audit_events where record_id in ($1,$2) order by id', [
+        lot,
+        item.id,
+      ])
+    ).rows;
+    await db.exec(
+      `reset role; create function private.test_fail_cost() returns trigger language plpgsql as $$begin if new.cost_pence=12345 then raise exception 'Injected item failure'; end if; return new; end$$; create trigger test_fail_cost before update on public.inventory_items for each row execute function private.test_fail_cost();`,
+    );
+    try {
+      await identity(userA);
+      await expect(rpc('correct_purchase_price', [wA, item.id, 12345])).rejects.toThrow(/Injected/);
+      expect((await items(lot))[0].cost_pence).toBe(10000);
+      expect(
+        (
+          await db.query(
+            'select purchase_pence::integer as amount from public.purchase_lots where id=$1',
+            [lot],
+          )
+        ).rows,
+      ).toEqual([{ amount: 10000 }]);
+      expect(
+        (
+          await db.query(
+            'select * from public.audit_events where record_id in ($1,$2) order by id',
+            [lot, item.id],
+          )
+        ).rows,
+      ).toEqual(before);
+    } finally {
+      await db.exec(
+        'reset role; drop trigger test_fail_cost on public.inventory_items; drop function private.test_fail_cost();',
+      );
+    }
+  });
+
+  it('voids a standalone purchase without deleting items, private attachments or evidence', async () => {
+    await identity(userA);
+    const path = `${wA}/retained-receipt.pdf`;
+    await db.query("insert into storage.objects(bucket_id,name) values('tracker-private',$1)", [
+      path,
+    ]);
+    const lot = await rpc('create_purchase', [
+      wA,
+      JSON.stringify({
+        title: 'Mistake',
+        purchased_on: '2026-04-01',
+        purchase_pence: 500,
+        additional_pence: 0,
+        count: 1,
+        receipt_path: path,
+      }),
+    ]);
+    const item = (await items(lot))[0];
+    await rpc('void_purchase', [wA, lot, 'Duplicate entry']);
+    const rows = (
+      await db.query<{
+        voided_at: unknown;
+        voided_by: string;
+        void_reason: string;
+        receipt_path: string;
+        purchase_pence: number;
+      }>(
+        'select voided_at,voided_by,void_reason,receipt_path,purchase_pence::integer from public.purchase_lots where id=$1',
+        [lot],
+      )
+    ).rows;
+    expect(rows[0]).toMatchObject({
+      voided_by: userA,
+      void_reason: 'Duplicate entry',
+      receipt_path: path,
+      purchase_pence: 500,
+    });
+    expect(rows[0].voided_at).toBeTruthy();
+    expect(await items(lot)).toEqual([item]);
+    expect(
+      (await db.query('select * from storage.objects where name=$1', [path])).rows,
+    ).toHaveLength(1);
+    await expect(sell(item.id)).rejects.toThrow(/removed/);
+    expect(
+      (await db.query('select * from public.sale_lines where item_id=$1', [item.id])).rows,
+    ).toHaveLength(0);
+    await expect(rpc('correct_purchase_price', [wA, item.id, 100])).rejects.toThrow(/removed/);
+    await expect(
+      rpc('allocate_lot', [wA, lot, JSON.stringify([{ id: item.id, cost_pence: 500 }])]),
+    ).rejects.toThrow(/removed/);
+    await expect(rpc('archive_item', [wA, item.id, 'Lost'])).rejects.toThrow(/unavailable/);
+    await expect(
+      rpc('edit_item', [wA, JSON.stringify({ ...item, title: 'Reactivated' })]),
+    ).rejects.toThrow(/unavailable/);
+    await expect(rpc('void_purchase', [wA, lot, 'Again'])).rejects.toThrow(/removed/);
+    await expect(db.query('delete from public.purchase_lots where id=$1', [lot])).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(
+      db.query('delete from public.inventory_items where id=$1', [item.id]),
+    ).rejects.toThrow(/permission denied/);
+    await identity(userB);
+    expect(
+      (await db.query('select * from public.audit_events where record_id=$1', [lot])).rows,
+    ).toHaveLength(0);
+    expect(
+      (await db.query('select * from storage.objects where name=$1', [path])).rows,
+    ).toHaveLength(0);
+  });
+
+  it('voids an entire unsold bundle and retains every allocation', async () => {
+    await identity(userA);
+    const lot = await purchase(),
+      before = await items(lot);
+    await expect(rpc('correct_purchase_price', [wA, before[0].id, 300])).rejects.toThrow(/bundle/);
+    await expect(rpc('void_purchase', [wA, lot, ' '])).rejects.toThrow(/Explain/);
+    await rpc('void_purchase', [wA, lot, 'Bundle entered twice']);
+    expect(await items(lot)).toEqual(before);
+    expect(
+      (await db.query('select void_reason from public.purchase_lots where id=$1', [lot])).rows,
+    ).toEqual([{ void_reason: 'Bundle entered twice' }]);
+  });
+
+  it('archives real stock without modifying purchase amounts or allocation', async () => {
+    await identity(userA);
+    const lot = await purchase(wA, 1),
+      item = (await items(lot))[0];
+    const before = (await db.query('select * from public.purchase_lots where id=$1', [lot])).rows;
+    await rpc('archive_item', [wA, item.id, 'Damaged']);
+    expect((await items(lot))[0]).toMatchObject({ status: 'archived', cost_pence: 10000 });
+    expect((await db.query('select * from public.purchase_lots where id=$1', [lot])).rows).toEqual(
+      before,
+    );
+    expect(
+      (
+        await db.query(
+          'select archive_reason,archived_by from public.inventory_items where id=$1',
+          [item.id],
+        )
+      ).rows,
+    ).toEqual([{ archive_reason: 'Damaged', archived_by: userA }]);
+    await expect(sell(item.id)).rejects.toThrow(/archived/);
+  });
+
+  it('blocks correction/removal with completed, paid, refunded and cancelled sale history', async () => {
+    await identity(userA);
+    for (const kind of ['completed', 'paid', 'refunded', 'cancelled']) {
+      const lot = await purchase(),
+        rows = await items(lot),
+        sale = await sell(rows[0].id);
+      if (kind === 'paid' || kind === 'refunded')
+        await rpc('record_payout', [wA, sale, '2026-04-07']);
+      if (kind === 'refunded' || kind === 'cancelled')
+        await rpc('reverse_sale', [wA, sale, '2026-04-08', kind]);
+      const before = (await db.query('select * from public.sales where id=$1', [sale])).rows;
+      await expect(rpc('void_purchase', [wA, lot, 'Mistake'])).rejects.toThrow(
+        /financial correction/i,
+      );
+      await expect(rpc('correct_purchase_price', [wA, rows[1].id, 300])).rejects.toThrow(
+        /financial correction/i,
+      );
+      await expect(rpc('allocate_lot', [wA, lot, JSON.stringify(rows)])).rejects.toThrow(
+        /financial correction/i,
+      );
+      expect((await db.query('select * from public.sales where id=$1', [sale])).rows).toEqual(
+        before,
+      );
+    }
+  });
+
+  it('validates exact whole pennies, all IDs and large valid allocations at the database', async () => {
+    await identity(userA);
+    const lot = await purchase(),
+      rows = await items(lot);
+    for (const bad of [
+      null,
+      {},
+      rows.slice(1),
+      rows.map((r) => ({ id: r.id, cost_pence: null })),
+      rows.map((r) => ({ id: r.id, cost_pence: 3333.3 })),
+    ]) {
+      await expect(rpc('allocate_lot', [wA, lot, JSON.stringify(bad)])).rejects.toThrow();
+    }
+    const exact = rows.map((r, i) => ({ id: r.id, cost_pence: i === 0 ? 10000 : 0 }));
+    await rpc('allocate_lot', [wA, lot, JSON.stringify(exact)]);
+    expect((await items(lot)).map((r) => r.cost_pence)).toEqual([10000, 0, 0]);
+    const large = await rpc('create_purchase', [
+      wA,
+      JSON.stringify({
+        title: 'Large allocation',
+        purchased_on: '2026-04-01',
+        purchase_pence: 100000000,
+        additional_pence: 100000000,
+        count: 2,
+      }),
+    ]);
+    const largeItems = await items(large);
+    await rpc('allocate_lot', [
+      wA,
+      large,
+      JSON.stringify(largeItems.map((r, i) => ({ id: r.id, cost_pence: i === 0 ? 200000000 : 0 }))),
+    ]);
+    expect((await items(large)).reduce((sum, i) => sum + i.cost_pence, 0)).toBe(200000000);
+  });
+
+  it('allows an invited member to correct stock, and rejects other-workspace IDs and anonymous calls', async () => {
+    await identity(userA);
+    const lot = await purchase(wA, 1),
+      item = (await items(lot))[0];
+    await identity(userC, 'helper@example.com'); // Invited by the earlier membership test.
+    await rpc('correct_purchase_price', [wA, item.id, 750]);
+    expect((await items(lot))[0].cost_pence).toBe(750);
+    await identity(userB);
+    const foreignLot = await purchase(wB, 1),
+      foreignItem = (await items(foreignLot))[0];
+    for (const [name, args] of [
+      ['correct_purchase_price', [wA, item.id, 1]],
+      ['correct_purchase_price', [wB, item.id, 1]],
+      ['void_purchase', [wA, lot, 'Mistake']],
+      ['void_purchase', [wB, lot, 'Mistake']],
+      ['archive_item', [wA, item.id, 'Lost']],
+      ['archive_item', [wB, item.id, 'Lost']],
+      ['allocate_lot', [wB, foreignLot, JSON.stringify([{ id: item.id, cost_pence: 10000 }])]],
+    ] as [string, unknown[]][])
+      await expect(rpc(name, args)).rejects.toThrow();
+    await identity(userA);
+    expect((await items(lot))[0].cost_pence).toBe(750);
+    await expect(rpc('correct_purchase_price', [wA, foreignItem.id, 1])).rejects.toThrow();
+    await db.exec('reset role; set role anon');
+    for (const [name, args] of [
+      ['correct_purchase_price', [wA, item.id, 1]],
+      ['void_purchase', [wA, lot, 'Mistake']],
+      ['archive_item', [wA, item.id, 'Lost']],
+    ] as [string, unknown[]][])
+      await expect(rpc(name, args)).rejects.toThrow(/permission denied/);
   });
 });

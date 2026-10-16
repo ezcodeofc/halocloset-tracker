@@ -2,6 +2,12 @@ import { z } from 'zod';
 import { channels, statuses } from './types';
 import { MAX_PENCE } from './money';
 const amount = z.number().int().min(0).max(MAX_PENCE);
+const allocatedAmount = z
+  .number()
+  .int()
+  .min(0)
+  .max(MAX_PENCE * 2);
+const reason = z.string().trim().min(1, 'Please enter a reason.').max(500);
 export const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -74,12 +80,27 @@ export const commandSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('item'), workspace_id: z.uuid(), payload: itemSchema }),
   z.object({ action: z.literal('sale'), workspace_id: z.uuid(), payload: saleSchema }),
   z.object({
+    action: z.literal('purchase_price'),
+    workspace_id: z.uuid(),
+    payload: z.object({ item_id: z.uuid(), purchase_pence: amount }),
+  }),
+  z.object({
+    action: z.literal('void_purchase'),
+    workspace_id: z.uuid(),
+    payload: z.object({ lot_id: z.uuid(), reason }),
+  }),
+  z.object({
+    action: z.literal('archive'),
+    workspace_id: z.uuid(),
+    payload: z.object({ item_id: z.uuid(), reason }),
+  }),
+  z.object({
     action: z.literal('allocate'),
     workspace_id: z.uuid(),
     payload: z.object({
       lot_id: z.uuid(),
       allocations: z
-        .array(z.object({ id: z.uuid(), cost_pence: amount }))
+        .array(z.object({ id: z.uuid(), cost_pence: allocatedAmount }))
         .min(1)
         .max(500),
     }),

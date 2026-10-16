@@ -88,7 +88,7 @@ export function Chart({ data, year }: { data: Snapshot; year: number }) {
               width="15"
               height={Math.max(1, baseline - y(m.gross))}
               rx="3"
-              fill="#385675"
+              fill="var(--chart-sale)"
             />
             <rect
               x={x(i) + 18}
@@ -96,7 +96,7 @@ export function Chart({ data, year }: { data: Snapshot; year: number }) {
               width="15"
               height={Math.max(1, Math.abs(baseline - y(m.profit)))}
               rx="3"
-              fill={m.profit < 0 ? '#be6a58' : '#b9c8d5'}
+              fill={m.profit < 0 ? '#be6a58' : 'var(--chart-profit)'}
             />
             <text x={x(i) + 15} y="230" textAnchor="middle" fontSize="11" fill="#626b62">
               {new Date(year, i, 1).toLocaleDateString('en-GB', { month: 'short' })}

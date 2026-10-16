@@ -2,7 +2,21 @@ import { allocate } from './money';
 import { commandSchema } from './validation';
 import type { Item, Sale, Snapshot } from './types';
 export const DEMO_KEY = 'halocloset-demo-v1';
-const uuid = () => crypto.randomUUID();
+// Demo record IDs only. getRandomValues also works on local-network HTTP origins.
+export function demoUUID(): string {
+  const crypto = globalThis.crypto;
+  if (typeof crypto?.randomUUID === 'function') return crypto.randomUUID();
+  if (typeof crypto?.getRandomValues !== 'function')
+    throw new Error(
+      'This browser cannot create demo IDs. Update Safari or use a supported browser.',
+    );
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+const uuid = demoUUID;
 export function emptyDemo(): Snapshot {
   return {
     workspace: { id: uuid(), name: 'HaloCloset · Demo', role: 'owner' },
@@ -20,6 +34,40 @@ export function demoCommand(snapshot: Snapshot, action: string, payload: unknown
     w = next.workspace.id,
     now = new Date().toISOString();
   switch (cmd.action) {
+    case 'purchase_price':
+    case 'void_purchase': {
+      const p = cmd.payload;
+      const item = 'item_id' in p ? next.items.find((i) => i.id === p.item_id) : undefined;
+      const lot = next.lots.find((l) => l.id === ('lot_id' in p ? p.lot_id : item?.lot_id));
+      if (!lot || lot.voided_at) throw new Error('Purchase unavailable.');
+      const items = next.items.filter((i) => i.lot_id === lot.id);
+      if (items.some((i) => i.status === 'sold' || next.lines.some((l) => l.item_id === i.id)))
+        throw new Error(
+          'This purchase has sale history. A financial correction workflow is required, including after a return or refund.',
+        );
+      if ('purchase_pence' in p) {
+        if (items.length !== 1 || !item) throw new Error('Adjust all bundle allocations together.');
+        lot.purchase_pence = p.purchase_pence;
+        item.cost_pence = p.purchase_pence + lot.additional_pence;
+      } else {
+        lot.voided_at = now;
+        lot.voided_by = 'Local demo owner';
+        lot.void_reason = p.reason;
+      }
+      break;
+    }
+    case 'archive': {
+      const item = next.items.find((i) => i.id === cmd.payload.item_id);
+      if (!item || next.lots.find((l) => l.id === item.lot_id)?.voided_at)
+        throw new Error('Purchase unavailable.');
+      if (['sold', 'archived'].includes(item.status))
+        throw new Error('Only available stock can be archived.');
+      item.status = 'archived';
+      item.archived_at = now;
+      item.archived_by = 'Local demo owner';
+      item.archive_reason = cmd.payload.reason;
+      break;
+    }
     case 'purchase': {
       const p = cmd.payload,
         lot = uuid();
@@ -47,6 +95,10 @@ export function demoCommand(snapshot: Snapshot, action: string, payload: unknown
     case 'item': {
       const item = next.items.find((i) => i.id === cmd.payload.id);
       if (!item) throw new Error('Item not found.');
+      if (next.lots.find((l) => l.id === item.lot_id)?.voided_at)
+        throw new Error('Purchase unavailable.');
+      if (cmd.payload.status === 'archived' && item.status !== 'archived')
+        throw new Error('Use Archive item.');
       if (
         item.status !== cmd.payload.status &&
         (item.status === 'sold' || cmd.payload.status === 'sold')
@@ -61,6 +113,7 @@ export function demoCommand(snapshot: Snapshot, action: string, payload: unknown
       if (!item || !['in_stock', 'listed', 'reserved', 'returned'].includes(item.status))
         throw new Error('This item is already sold or archived.');
       const lot = next.lots.find((l) => l.id === item.lot_id)!;
+      if (lot.voided_at) throw new Error('This mistaken entry has been removed.');
       if (p.sold_on < lot.purchased_on) throw new Error('Sale date cannot precede purchase date.');
       if (
         next.lines.some(
@@ -99,7 +152,7 @@ export function demoCommand(snapshot: Snapshot, action: string, payload: unknown
       const p = cmd.payload,
         lot = next.lots.find((l) => l.id === p.lot_id),
         items = next.items.filter((i) => i.lot_id === p.lot_id);
-      if (!lot) throw new Error('Lot not found.');
+      if (!lot || lot.voided_at) throw new Error('Purchase unavailable.');
       if (next.lines.some((l) => items.some((i) => i.id === l.item_id)))
         throw new Error('Allocations are locked after the first sale.');
       if (

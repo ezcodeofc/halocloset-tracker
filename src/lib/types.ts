@@ -20,6 +20,9 @@ export type Lot = {
   photo_path: string | null;
   receipt_path: string | null;
   created_at: string;
+  voided_at?: string | null;
+  voided_by?: string | null;
+  void_reason?: string | null;
 };
 export type Item = {
   id: string;
@@ -36,6 +39,9 @@ export type Item = {
   listing_pence: number | null;
   photo_path: string | null;
   created_at: string;
+  archived_at?: string | null;
+  archived_by?: string | null;
+  archive_reason?: string | null;
 };
 export type Sale = {
   id: string;

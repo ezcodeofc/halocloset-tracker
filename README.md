@@ -10,6 +10,7 @@ Use `.env.example` for a separate development Supabase project.
 Migrations for a fresh development database, in order:
 
 - `supabase/migrations/202610130001_tracker.sql`
+- `supabase/migrations/202610150001_inventory_corrections.sql`
 
 Run `npm test`, `npm run typecheck`, `npm run format:check` and `npm run build` to verify changes.
 Use synthetic data in development and testing. Production migrations and deployments have a separate release process.

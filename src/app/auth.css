@@ -1,0 +1,60 @@
+.auth-controls {
+  display: grid;
+  gap: 14px;
+}
+.auth-controls form,
+.password-panel form {
+  display: grid;
+  gap: 14px;
+}
+.auth-methods {
+  display: flex;
+  gap: 8px;
+}
+.auth-methods > button {
+  flex: 1;
+  min-height: 44px;
+}
+.auth-methods [aria-pressed='true'] {
+  border-color: var(--blue);
+  background: var(--soft-blue);
+}
+.auth-controls > button,
+.auth-controls form > button {
+  min-height: 44px;
+}
+.password-panel {
+  min-width: 0;
+  width: 100%;
+}
+.password-panel > p {
+  overflow-wrap: anywhere;
+}
+.password-panel input,
+.auth-controls input {
+  font-size: 16px;
+}
+.auth-controls .text-link {
+  justify-self: start;
+}
+.password-panel .settings-buttons {
+  flex-wrap: wrap;
+}
+.auth-story > .auth-art {
+  opacity: 1;
+}
+@media (max-width: 600px) {
+  .auth-story > .auth-art {
+    display: none;
+  }
+  .auth-story {
+    min-height: 0;
+    padding: 30px 27px;
+  }
+  .auth-story > .brand {
+    margin-bottom: 24px;
+  }
+  .auth-story h1 {
+    font-size: 40px;
+  }
+}

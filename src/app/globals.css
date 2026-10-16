@@ -87,7 +87,7 @@ input,
 select,
 textarea {
   color: var(--ink);
-  background: white;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 8px;
   min-height: 42px;
@@ -96,7 +96,7 @@ textarea {
 }
 input::placeholder,
 textarea::placeholder {
-  color: #5f695b;
+  color: var(--muted);
 }
 textarea {
   min-height: 85px;
@@ -124,7 +124,7 @@ summary:focus-visible {
   color: var(--green) !important;
 }
 .negative {
-  color: #5f695b !important;
+  color: var(--muted) !important;
 }
 .eyebrow {
   font-size: 10px;
@@ -144,25 +144,23 @@ summary:focus-visible {
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
-  transition:
-    background 0.15s,
-    transform 0.15s;
+  transition: transform 0.15s;
 }
 .primary {
-  background: var(--blue);
+  background: var(--navy);
   color: white;
   box-shadow: 0 2px 4px #20374e0c;
 }
 .primary:hover {
-  background: #29435e;
+  background: var(--navy-hover);
   transform: translateY(-1px);
 }
 .secondary {
   border: 1px solid var(--line);
-  background: white;
+  background: var(--paper);
 }
 .secondary:hover {
-  background: #f6f7f5;
+  background: var(--hover);
 }
 .text-link {
   display: inline-flex;
@@ -187,12 +185,12 @@ summary:focus-visible {
 }
 .tag {
   display: inline-flex;
-  background: #f1f2ee;
+  background: var(--surface-muted);
   padding: 5px 8px;
   font-size: 10px;
   border-radius: 5px;
   letter-spacing: 0.7px;
-  color: #5f695b;
+  color: var(--muted);
   align-items: center;
   gap: 5px;
 }
@@ -238,7 +236,7 @@ summary:focus-visible {
 }
 .sidebar {
   width: 230px;
-  background: #fafaf7;
+  background: var(--surface-soft);
   border-right: 1px solid var(--line);
   position: fixed;
   top: 0;
@@ -255,7 +253,7 @@ summary:focus-visible {
 .workspace-switch {
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: white;
+  background: var(--paper);
   display: flex;
   align-items: center;
   gap: 9px;
@@ -267,8 +265,8 @@ summary:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #e9ece7;
-  color: #5b655d;
+  background: var(--surface-muted);
+  color: var(--muted);
   border-radius: 9px;
   font-family: Georgia, serif;
   font-weight: 500;
@@ -283,7 +281,7 @@ summary:focus-visible {
 .workspace-switch small {
   font-size: 8px;
   letter-spacing: 1.2px;
-  color: #5f695b;
+  color: var(--muted);
   display: block;
   margin-bottom: 5px;
 }
@@ -301,7 +299,7 @@ summary:focus-visible {
 .nav-label {
   font-size: 9px;
   letter-spacing: 1.5px;
-  color: #5f695b;
+  color: var(--muted);
   margin: 0 13px 13px;
 }
 .sidebar nav {
@@ -317,37 +315,37 @@ summary:focus-visible {
   gap: 12px;
   border-radius: 8px;
   padding: 12px 13px;
-  color: #5f695b;
+  color: var(--muted);
   text-align: left;
   font-size: 13px;
 }
 .sidebar nav button:hover {
-  background: #f0f1ed;
+  background: var(--hover);
 }
 .sidebar nav button.active,
 .sidebar-bottom > button.active {
   color: var(--blue);
-  background: #eaf0f4;
+  background: var(--soft-blue);
   font-weight: 600;
 }
 .sidebar nav button small {
   margin-left: auto;
   font-size: 11px;
-  background: #dfe7ed;
+  background: var(--soft-blue);
   padding: 2px 5px;
   border-radius: 4px;
-  color: #5f695b;
+  color: var(--muted);
 }
 .sidebar-bottom {
   margin-top: auto;
   padding-top: 34px;
 }
 .little-note {
-  background: #eeefe8;
+  background: var(--surface-muted);
   border-radius: 10px;
   padding: 17px 14px;
   margin: 0 0 24px;
-  color: #5f695b;
+  color: var(--muted);
 }
 .little-note svg {
   margin-bottom: 12px;
@@ -361,7 +359,7 @@ summary:focus-visible {
   font-size: 11px;
   margin-top: 6px;
   line-height: 1.6;
-  color: #5f695b;
+  color: var(--muted);
 }
 .sidebar-bottom > button {
   width: 100%;
@@ -409,18 +407,18 @@ summary:focus-visible {
   align-items: center;
   justify-content: space-between;
   padding: 0 38px;
-  background: #fafaf780;
+  background: var(--surface-soft);
 }
 .breadcrumbs {
   font-size: 11px;
-  color: #5f695b;
+  color: var(--muted);
   display: flex;
   align-items: center;
   gap: 13px;
 }
 .breadcrumbs strong {
   font-weight: 500;
-  color: #5f695b;
+  color: var(--muted);
 }
 .topbar > div:last-child {
   display: flex;
@@ -430,7 +428,7 @@ summary:focus-visible {
 .private-tag {
   font-size: 9px;
   letter-spacing: 1.2px;
-  color: #5f695b;
+  color: var(--muted);
   display: flex;
   gap: 6px;
   align-items: center;
@@ -454,14 +452,14 @@ summary:focus-visible {
 }
 .demo-banner {
   min-height: 35px;
-  background: #eaf0f4;
-  border-bottom: 1px solid #dfe6ec;
+  background: var(--soft-blue);
+  border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 8px 38px;
-  color: #5f695b;
+  color: var(--muted);
   font-size: 11px;
 }
 .demo-banner strong {
@@ -510,24 +508,24 @@ summary:focus-visible {
 }
 .stat {
   border: 1px solid var(--line);
-  background: white;
+  background: var(--paper);
   padding: 21px 20px;
   border-radius: 11px;
   min-height: 136px;
 }
 .stat-label {
   font-size: 12px;
-  color: #5f695b;
+  color: var(--muted);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 5px;
 }
 .stat-label > span {
-  background: #f5f6f3;
+  background: var(--surface-soft);
   padding: 5px;
   border-radius: 5px;
-  color: #5f695b;
+  color: var(--muted);
   display: flex;
 }
 .stat > strong {
@@ -538,14 +536,14 @@ summary:focus-visible {
   margin: 14px 0 9px;
 }
 .stat > small {
-  color: #5f695b;
+  color: var(--muted);
   font-size: 10px;
   line-height: 1.5;
   display: block;
 }
 .stat.accent {
-  background: var(--blue);
-  border-color: var(--blue);
+  background: var(--navy);
+  border-color: var(--navy);
   color: #fff;
 }
 .stat.accent .stat-label {
@@ -561,7 +559,7 @@ summary:focus-visible {
 .panel {
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: white;
+  background: var(--paper);
   padding: 23px;
   margin-bottom: 22px;
 }
@@ -578,13 +576,13 @@ summary:focus-visible {
   margin-top: 6px;
 }
 .panel-heading > svg {
-  color: #5f695b;
+  color: var(--muted);
 }
 .panel-heading select {
   font-size: 11px;
   min-height: 31px;
   padding: 6px 10px;
-  background: #fafaf7;
+  background: var(--surface-soft);
 }
 .overview-middle {
   display: grid;
@@ -598,7 +596,7 @@ summary:focus-visible {
   display: flex;
   gap: 18px;
   font-size: 10px;
-  color: #5f695b;
+  color: var(--muted);
   justify-content: flex-end;
   margin-bottom: 11px;
 }
@@ -611,7 +609,7 @@ summary:focus-visible {
   width: 7px;
   height: 7px;
   border-radius: 2px;
-  background: var(--blue);
+  background: var(--navy);
 }
 .legend span:nth-child(2) i {
   background: #b9c8d5;
@@ -635,8 +633,8 @@ summary:focus-visible {
   margin-top: 10px;
 }
 .cash-panel {
-  background: #f0f2ee;
-  border-color: #e6e9e1;
+  background: var(--surface-muted);
+  border-color: var(--line);
   display: flex;
   flex-direction: column;
 }
@@ -653,7 +651,7 @@ summary:focus-visible {
 }
 .cash-panel > p {
   font-size: 11px;
-  color: #5f695b;
+  color: var(--muted);
   line-height: 1.65;
   margin: 9px 0 20px;
 }
@@ -663,14 +661,14 @@ summary:focus-visible {
   align-items: center;
   font-size: 11px;
   padding: 10px 0;
-  border-bottom: 1px solid #e1e5db;
+  border-bottom: 1px solid var(--line);
   gap: 9px;
 }
 .cash-row span {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #5f695b;
+  color: var(--muted);
 }
 .cash-row b {
   font-weight: 500;
@@ -693,7 +691,7 @@ summary:focus-visible {
   gap: 13px;
   text-align: left;
   padding: 12px 0;
-  border-top: 1px solid #f0f0eb;
+  border-top: 1px solid var(--line);
   min-width: 0;
 }
 .recent-sale .item-photo {
@@ -733,11 +731,11 @@ summary:focus-visible {
 .recent-sale i {
   font-style: normal;
   margin: 0 4px;
-  color: #5f695b;
+  color: var(--muted);
 }
 .quick-card {
-  border: 1px solid #e5e3db;
-  background: #eeeae1;
+  border: 1px solid var(--line);
+  background: var(--surface-muted);
   position: relative;
   padding: 25px;
   border-radius: 12px;
@@ -750,14 +748,14 @@ summary:focus-visible {
 .quick-card > .eyebrow {
   font-size: 9px;
   letter-spacing: 1.7px;
-  color: #5f695b;
+  color: var(--muted);
 }
 .quick-card > svg {
   position: absolute;
   top: 40px;
   right: 25px;
   transform: rotate(-9deg);
-  color: #5f695b;
+  color: var(--muted);
 }
 .quick-card:after {
   content: '';
@@ -780,20 +778,20 @@ summary:focus-visible {
 }
 .quick-card p {
   font-size: 11px;
-  color: #5f695b;
+  color: var(--muted);
   line-height: 1.7;
   margin-bottom: 24px;
 }
 .quick-card .secondary {
   margin-top: auto;
-  border-color: #ddd9ce;
-  background: #f7f5ee;
+  border-color: var(--line);
+  background: var(--surface-muted);
   font-size: 11px;
   padding: 10px 12px;
   z-index: 1;
 }
 .quiet-foot {
-  color: #5f695b;
+  color: var(--muted);
   font-size: 10px;
   line-height: 1.7;
   display: flex;
@@ -807,7 +805,7 @@ summary:focus-visible {
   border-top: 1px solid var(--line);
   padding: 20px 38px;
   font-size: 9px;
-  color: #5f695b;
+  color: var(--muted);
   letter-spacing: 1.2px;
 }
 .app-footer span:nth-child(2) {
@@ -819,14 +817,14 @@ summary:focus-visible {
 .inventory-summary {
   display: flex;
   gap: 25px;
-  color: #5f695b;
+  color: var(--muted);
   font-size: 12px;
   margin: 0 0 22px;
   flex-wrap: wrap;
 }
 .inventory-summary b {
   font-weight: 500;
-  color: #505a51;
+  color: var(--muted);
   margin-right: 4px;
 }
 .toolbar {
@@ -841,12 +839,12 @@ summary:focus-visible {
   align-items: center;
   gap: 10px;
   flex: 1;
-  background: white;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 0 12px;
   min-width: 200px;
-  color: #5f695b;
+  color: var(--muted);
 }
 .search input {
   border: 0;
@@ -873,7 +871,7 @@ summary:focus-visible {
   border: 1px solid var(--line);
   padding: 3px;
   border-radius: 8px;
-  background: white;
+  background: var(--paper);
 }
 .view-toggle button {
   width: 34px;
@@ -882,10 +880,10 @@ summary:focus-visible {
   align-items: center;
   justify-content: center;
   border-radius: 5px;
-  color: #5f695b;
+  color: var(--muted);
 }
 .view-toggle .active {
-  background: #eaf0f4;
+  background: var(--soft-blue);
   color: var(--blue);
 }
 .inventory-grid {
@@ -897,7 +895,7 @@ summary:focus-visible {
   border: 1px solid var(--line);
   border-radius: 11px;
   overflow: hidden;
-  background: white;
+  background: var(--paper);
 }
 .photo-button {
   width: 100%;
@@ -913,9 +911,9 @@ summary:focus-visible {
   justify-content: center;
   gap: 10px;
   aspect-ratio: 1.15;
-  background: #eeece4;
+  background: var(--surface-muted);
   overflow: hidden;
-  color: #5f695b;
+  color: var(--muted);
 }
 .item-photo img {
   width: 100%;
@@ -927,49 +925,49 @@ summary:focus-visible {
   letter-spacing: 0.3px;
 }
 .tone-1 {
-  background: #e3e8eb;
-  color: #5f695b;
+  background: var(--surface-muted);
+  color: var(--muted);
 }
 .tone-2 {
-  background: #e9e5df;
-  color: #5f695b;
+  background: var(--surface-muted);
+  color: var(--muted);
 }
 .tone-3 {
-  background: #eeeae3;
-  color: #5f695b;
+  background: var(--surface-muted);
+  color: var(--muted);
 }
 .status {
   position: absolute;
   left: 12px;
   top: 12px;
   padding: 5px 8px;
-  background: #ffffffdc;
+  background: var(--paper);
   border-radius: 5px;
   font-size: 9px;
   letter-spacing: 0.3px;
-  color: #5f695b;
+  color: var(--muted);
   backdrop-filter: blur(6px);
 }
 .status-listed {
-  color: #416385;
+  color: var(--blue);
 }
 .status-sold {
-  color: #5f695b;
-  background: #f0f4e8;
+  color: var(--muted);
+  background: var(--success-soft);
 }
 .status-reserved {
-  color: #5f695b;
-  background: #fcf5e6;
+  color: var(--muted);
+  background: var(--warning-soft);
 }
 .status-returned {
-  color: #5f695b;
+  color: var(--muted);
 }
 .item-details {
   padding: 16px;
 }
 .item-details > small {
   font-size: 10px;
-  color: #5f695b;
+  color: var(--muted);
 }
 .item-title {
   padding: 0;
@@ -985,7 +983,7 @@ summary:focus-visible {
 }
 .item-lot {
   font-size: 9px;
-  color: #5f695b;
+  color: var(--muted);
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -995,7 +993,7 @@ summary:focus-visible {
   display: flex;
   justify-content: space-between;
   font-size: 10px;
-  color: #5f695b;
+  color: var(--muted);
   margin: 17px 0 15px;
 }
 .item-prices b {
@@ -1003,10 +1001,10 @@ summary:focus-visible {
   font-size: 12px;
   display: block;
   margin-top: 4px;
-  color: #5a6457;
+  color: var(--muted);
 }
 .item-actions {
-  border-top: 1px solid #f1f1eb;
+  border-top: 1px solid var(--line);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1083,8 +1081,8 @@ summary:focus-visible {
   display: flex;
   border-radius: 8px;
   padding: 9px;
-  background: #f0f3f5;
-  color: #5f695b;
+  background: var(--surface-muted);
+  color: var(--muted);
 }
 .lot-card > p {
   color: var(--muted);
@@ -1097,7 +1095,7 @@ summary:focus-visible {
   gap: 8px;
   font-size: 11px;
   padding: 10px 0;
-  border-bottom: 1px solid #f0f0eb;
+  border-bottom: 1px solid var(--line);
 }
 .lot-metrics span {
   color: var(--muted);
@@ -1224,7 +1222,7 @@ summary:focus-visible {
   padding: 13px 0;
   gap: 14px;
   font-size: 12px;
-  border-bottom: 1px solid #efefe8;
+  border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 .reconcile-row:last-of-type {
@@ -1246,7 +1244,7 @@ summary:focus-visible {
   font-size: 10px;
   overflow-wrap: anywhere;
   max-width: 62%;
-  color: #5f695b;
+  color: var(--muted);
 }
 .reconcile-row:last-of-type b {
   color: var(--blue);
@@ -1262,7 +1260,7 @@ summary:focus-visible {
   font-size: 13px;
 }
 .export-row svg {
-  color: #5f695b;
+  color: var(--muted);
 }
 .export-row small {
   display: block;
@@ -1284,14 +1282,14 @@ table {
 }
 th {
   font-weight: 500;
-  color: #5f695b;
+  color: var(--muted);
   padding: 10px;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
 td {
   padding: 12px 10px;
-  border-bottom: 1px solid #f0f0e9;
+  border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
 .settings-grid {
@@ -1322,10 +1320,10 @@ td {
   align-items: center;
   text-align: center;
   gap: 13px;
-  color: #5f695b;
+  color: var(--muted);
 }
 .empty h3 {
-  color: #525e50;
+  color: var(--muted);
   font-weight: 500;
   font-size: 15px;
 }
@@ -1342,7 +1340,7 @@ td {
   grid-template-columns: 1fr 1fr;
 }
 .auth-story {
-  background: #eae9e1;
+  background: var(--surface-muted);
   padding: 65px clamp(30px, 7vw, 100px);
   position: relative;
   display: flex;
@@ -1356,7 +1354,7 @@ td {
 }
 .auth-story > .eyebrow {
   font-size: 10px;
-  color: #5f695b;
+  color: var(--muted);
 }
 .auth-story h1 {
   font-family: Georgia, serif;
@@ -1369,13 +1367,13 @@ td {
 .auth-story > p {
   max-width: 320px;
   font-size: 14px;
-  color: #5f695b;
+  color: var(--muted);
   line-height: 1.9;
 }
 .auth-story > small {
   font-size: 9px;
   letter-spacing: 2px;
-  color: #5f695b;
+  color: var(--muted);
   margin-top: auto;
   padding-top: 30px;
 }
@@ -1401,7 +1399,7 @@ td {
   position: absolute;
   top: 0;
   left: 50px;
-  background: #385675;
+  background: var(--navy);
   color: #eaf0f4;
   padding: 25px;
   width: 200px;
@@ -1433,8 +1431,8 @@ td {
 }
 .auth-entry > .tag {
   align-self: flex-start;
-  background: #e9ede5;
-  color: #5f695b;
+  background: var(--surface-muted);
+  color: var(--muted);
   margin-bottom: 25px;
   font-size: 9px;
   letter-spacing: 1.5px;
@@ -1471,13 +1469,13 @@ td {
   justify-content: space-between;
 }
 .demo-entry > small {
-  color: #5f695b;
+  color: var(--muted);
   font-size: 10px;
   line-height: 1.7;
 }
 .auth-foot {
   font-size: 11px;
-  color: #5f695b;
+  color: var(--muted);
   text-align: center;
   margin-top: 45px;
 }
@@ -1512,7 +1510,7 @@ td {
 .field > span {
   font-size: 12px;
   font-weight: 500;
-  color: #5f695b;
+  color: var(--muted);
 }
 .field small {
   color: var(--muted);
@@ -1520,16 +1518,16 @@ td {
   line-height: 1.5;
 }
 .required {
-  color: #5f695b;
+  color: var(--muted);
 }
 .money-input {
   display: flex;
   align-items: center;
-  background: white;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 8px;
   padding-left: 13px;
-  color: #5f695b;
+  color: var(--muted);
 }
 .money-input > span {
   font-size: 13px;
@@ -1553,44 +1551,21 @@ td {
   gap: 16px;
 }
 .form-note {
-  background: #f4f5ef;
+  background: var(--surface-muted);
   border-radius: 7px;
   padding: 12px 14px;
-  color: #5f695b;
+  color: var(--muted);
   font-size: 11px;
   line-height: 1.7;
   margin-top: 16px;
 }
 .form-note strong {
-  color: #616c58;
+  color: var(--muted);
   font-weight: 500;
-}
-.modal {
-  border: 1px solid var(--line);
-  border-radius: 15px;
-  width: 560px;
-  max-width: calc(100% - 28px);
-  max-height: calc(100dvh - 40px);
-  padding: 0;
-  background: #fff;
-  color: var(--ink);
-  box-shadow: 0 25px 100px #232e3040;
 }
 .modal::backdrop {
   background: #26313660;
   backdrop-filter: blur(3px);
-}
-.modal > header {
-  position: sticky;
-  top: 0;
-  background: #fffffff5;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 23px 26px 20px;
-  border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(10px);
 }
 .modal h2 {
   font-size: 21px;
@@ -1606,7 +1581,7 @@ td {
 }
 .modal h3 {
   margin: 10px 0 18px;
-  color: #5f695b;
+  color: var(--muted);
   font-size: 13px;
 }
 .modal footer {
@@ -1621,13 +1596,13 @@ td {
   display: flex;
   align-items: center;
   gap: 14px;
-  border: 1px dashed #d2d8c9;
-  background: #f7f8f3;
+  border: 1px dashed var(--line);
+  background: var(--surface-soft);
   border-radius: 9px;
   padding: 18px;
   margin-bottom: 20px;
   position: relative;
-  color: #5f695b;
+  color: var(--muted);
   min-height: 78px;
   overflow: hidden;
 }
@@ -1655,15 +1630,15 @@ td {
 .upload small {
   display: block;
   font-size: 10px;
-  color: #5f695b;
+  color: var(--muted);
   margin-top: 5px;
 }
 .calculation {
-  border: 1px solid #d5e2d1;
-  background: #f0f6ec;
+  border: 1px solid var(--line);
+  background: var(--success-soft);
   padding: 15px;
   border-radius: 8px;
-  color: #5f695b;
+  color: var(--muted);
   font-size: 13px;
   margin-top: 20px;
   line-height: 1.7;
@@ -1675,14 +1650,14 @@ td {
 }
 .history p {
   font-size: 11px;
-  color: #5f695b;
+  color: var(--muted);
   margin-bottom: 9px;
 }
 .error {
   padding: 13px 16px;
-  border: 1px solid #eed8cb;
-  background: #fff3eb;
-  color: #5f695b;
+  border: 1px solid var(--line);
+  background: var(--error-soft);
+  color: var(--muted);
   border-radius: 8px;
   font-size: 13px;
   margin: 16px 0;
@@ -1691,13 +1666,13 @@ td {
 }
 .error .text-link {
   margin-left: 15px;
-  color: #5f695b;
+  color: var(--muted);
 }
 .success {
   padding: 13px 16px;
-  border: 1px solid #d7e3d0;
-  background: #edf5e9;
-  color: #5f695b;
+  border: 1px solid var(--line);
+  background: var(--success-soft);
+  color: var(--muted);
   border-radius: 8px;
   font-size: 13px;
   margin: 16px 0;
@@ -1709,7 +1684,7 @@ td {
   display: flex;
   gap: 10px;
   align-items: center;
-  background: #344c40;
+  background: var(--toast-bg);
   color: white;
   border: 1px solid #718978;
   padding: 15px 20px;
@@ -1722,11 +1697,9 @@ td {
 }
 @keyframes toast-in {
   from {
-    opacity: 0;
     transform: translateY(10px);
   }
   to {
-    opacity: 1;
     transform: translateY(0);
   }
 }
@@ -2100,7 +2073,7 @@ td {
     align-items: center;
     padding: 9px 10px max(12px, env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
-    background: #fafaf7f5;
+    background: var(--surface-soft);
     backdrop-filter: blur(12px);
     z-index: 20;
     min-height: 66px;
@@ -2113,12 +2086,12 @@ td {
     gap: 6px;
     width: 62px;
     min-height: 45px;
-    color: #5f695b;
+    color: var(--muted);
     font-size: 9px;
     border-radius: 7px;
   }
   .mobile-nav button.active {
-    background: #eaf0f4;
+    background: var(--soft-blue);
     color: var(--blue);
   }
   .inventory-summary {
@@ -2381,14 +2354,6 @@ td {
   .auth-page {
     padding: 50px 23px;
   }
-  .modal {
-    max-width: calc(100% - 20px);
-    max-height: calc(100dvh - 24px);
-    border-radius: 12px;
-  }
-  .modal > header {
-    padding: 20px;
-  }
   .modal form {
     padding: 20px;
   }
@@ -2458,7 +2423,7 @@ td {
   gap: 7px;
   min-height: 36px;
   padding: 6px 9px;
-  color: #385675;
+  color: var(--blue);
   font-size: 12px;
   cursor: pointer;
   border-radius: 6px;

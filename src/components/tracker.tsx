@@ -1,7 +1,13 @@
 'use client';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
-  ArrowDownLeft,
+  Fragment as ReactFragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
+import {
   ArrowUpRight,
   ArrowRight,
   LayoutDashboard,
@@ -12,25 +18,22 @@ import {
   Settings,
   Plus,
   Search,
-  SlidersHorizontal,
-  Grid2X2,
-  List,
   ChevronDown,
   LogOut,
   Download,
   Wallet,
   Sparkles,
   Check,
-  CircleHelp,
   MoreHorizontal,
   ArrowLeft,
 } from 'lucide-react';
 import { browserClient, configured } from '@/lib/supabase/client';
 import { loadSnapshot, loadWorkspaces, sendCommand } from '@/lib/data';
-import { DEMO_KEY, demoCommand, emptyDemo, sampleDemo } from '@/lib/demo';
+import { demoCommand, emptyDemo, sampleDemo } from '@/lib/demo';
+import { loadDemo, saveDemo } from '@/lib/demo-storage';
+import { activeInventory } from '@/lib/inventory';
 import { readDemoFile, clearDemoFiles } from '@/lib/demo-files';
 import type { Snapshot, Workspace, Lot } from '@/lib/types';
-import { statuses } from '@/lib/types';
 import {
   gbp,
   totals,
@@ -44,14 +47,29 @@ import {
 } from '@/lib/money';
 import RecordForm, { type FormKind, labelStatus, today } from './forms';
 import { ItemPhoto, Chart } from './visuals';
-type Tab = 'overview' | 'inventory' | 'bundles' | 'sales' | 'reports' | 'settings';
+import Home from './home';
+import Stock from './stock';
+import { AddChoice, SaleChoice, CashPosition, itemName } from './simple-ui';
+import { ThemeControl } from './theme';
+import { PasswordSettings, SignIn } from './auth';
+type Tab =
+  'overview' | 'inventory' | 'bundles' | 'sales' | 'reports' | 'settings' | 'more' | 'expenses';
 const nav = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'inventory', label: 'Inventory', icon: Shirt },
-  { id: 'bundles', label: 'Purchases', icon: Package },
+  { id: 'overview', label: 'Home', icon: LayoutDashboard },
+  { id: 'inventory', label: 'Stock', icon: Shirt },
   { id: 'sales', label: 'Sales', icon: ShoppingBag },
-  { id: 'reports', label: 'Reports', icon: ChartNoAxesCombined },
+  { id: 'more', label: 'More', icon: MoreHorizontal },
 ] as const;
+const pageTitles: Record<Tab, string> = {
+  overview: 'Your closet, in control.',
+  inventory: 'Your stock',
+  sales: 'Your sales',
+  more: 'A little more',
+  bundles: 'Purchases & bundles',
+  reports: 'Reports',
+  expenses: 'Expenses',
+  settings: 'Workspace settings',
+};
 function Wordmark() {
   return (
     <div className="brand">
@@ -157,57 +175,102 @@ function FileLink({ path, demo, label }: { path: string | null; demo: boolean; l
 export default function Tracker() {
   const [mode, setMode] = useState<'loading' | 'auth' | 'workspace' | 'app'>('loading'),
     [demo, setDemo] = useState(false),
-    [data, setData] = useState<Snapshot | null>(null),
+    [records, setData] = useState<Snapshot | null>(null),
     [workspaces, setWorkspaces] = useState<Workspace[]>([]),
     [tab, setTab] = useState<Tab>('overview'),
     [form, setForm] = useState<FormKind | null>(null),
+    [quick, setQuick] = useState<'add' | 'sale' | null>(null),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false),
     [email, setEmail] = useState(''),
     [search, setSearch] = useState(''),
-    [status, setStatus] = useState('all'),
-    [view, setView] = useState<'grid' | 'list'>('grid'),
-    [lotFilter, setLotFilter] = useState(''),
     [year, setYear] = useState(Number(today().slice(0, 4))),
     [start, setStart] = useState(`${today().slice(0, 4)}-01-01`),
     [end, setEnd] = useState(today().slice(0, 4) + '-12-31'),
     [invitations, setInvitations] = useState<{ id: string; workspace_id: string }[]>([]),
     [activeLot, setActiveLot] = useState<Lot | null>(null);
+  const data = records ? activeInventory(records) : null;
+  const sessionVersion = useRef(0);
+  const demoActive = useRef(false);
+  const activeUser = useRef<string | null>(null);
+  const activeWorkspace = useRef<string | undefined>(undefined);
+  const [passwordDestination, setPasswordDestination] = useState(false);
+  const clearSession = useCallback(() => {
+    sessionVersion.current++;
+    activeUser.current = null;
+    activeWorkspace.current = undefined;
+    setData(null);
+    setWorkspaces([]);
+    setInvitations([]);
+    setEmail('');
+    setForm(null);
+    setQuick(null);
+    setActiveLot(null);
+    setSearch('');
+    setPasswordDestination(false);
+    setTab('overview');
+    setMode('auth');
+  }, []);
   const openForm = (f: FormKind) => {
     setError('');
     setForm(f);
   };
-  const init = useCallback(async () => {
-    if (!configured) {
-      setMode('auth');
-      return;
-    }
-    const db = browserClient();
-    const {
-      data: { user },
-    } = await db.auth.getUser();
-    if (!user) {
-      setMode('auth');
-      return;
-    }
-    setEmail(user.email ?? '');
-    const ws = await loadWorkspaces();
-    setWorkspaces(ws);
-    const { data: inv, error: invError } = await db
-      .from('workspace_invitations')
-      .select('id,workspace_id')
-      .eq('email', user.email?.toLowerCase())
-      .is('accepted_at', null)
-      .gt('expires_at', new Date().toISOString());
-    if (invError) throw new Error(invError.message);
-    setInvitations(inv ?? []);
-    if (ws.length) {
-      const next = await loadSnapshot(ws[0]);
-      setData(next);
-      setMode('app');
-    } else setMode('workspace');
-  }, []);
+  const init = useCallback(
+    async (preferredWorkspace?: string) => {
+      const version = ++sessionVersion.current;
+      if (!configured) {
+        setMode('auth');
+        return;
+      }
+      const db = browserClient();
+      const {
+        data: { user },
+      } = await db.auth.getUser();
+      if (version !== sessionVersion.current || demoActive.current) return;
+      if (!user) {
+        clearSession();
+        return;
+      }
+      if (activeUser.current !== user.id) {
+        activeWorkspace.current = undefined;
+        setData(null);
+        setForm(null);
+        setQuick(null);
+        setActiveLot(null);
+        setTab('overview');
+      }
+      activeUser.current = user.id;
+      if (new URLSearchParams(location.search).get('account') === 'password')
+        setPasswordDestination(true);
+      setEmail(user.email ?? '');
+      const ws = await loadWorkspaces();
+      if (version !== sessionVersion.current || demoActive.current) return;
+      setWorkspaces(ws);
+      const { data: inv, error: invError } = await db
+        .from('workspace_invitations')
+        .select('id,workspace_id')
+        .eq('email', user.email?.toLowerCase())
+        .is('accepted_at', null)
+        .gt('expires_at', new Date().toISOString());
+      if (invError) throw new Error(invError.message);
+      if (version !== sessionVersion.current || demoActive.current) return;
+      setInvitations(inv ?? []);
+      if (ws.length) {
+        const workspace =
+          ws.find((w) => w.id === (preferredWorkspace ?? activeWorkspace.current)) ?? ws[0];
+        const next = await loadSnapshot(workspace);
+        if (version !== sessionVersion.current || demoActive.current) return;
+        activeWorkspace.current = workspace.id;
+        setData(next);
+        setMode('app');
+      } else {
+        setData(null);
+        setMode('workspace');
+      }
+    },
+    [clearSession],
+  );
   useEffect(() => {
     init().catch((e) => {
       setError(e.message);
@@ -215,8 +278,50 @@ export default function Tracker() {
     });
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
     if (new URLSearchParams(location.search).has('auth_error'))
-      setError('The sign-in link expired or could not be verified. Request a new one.');
+      setError('Sign-in could not be completed. Try again or request a new email link.');
+    setPasswordDestination(new URLSearchParams(location.search).get('account') === 'password');
   }, [init]);
+  useEffect(() => {
+    if (!configured) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const {
+      data: { subscription },
+    } = browserClient().auth.onAuthStateChange((event, session) => {
+      if (demoActive.current) return;
+      if (event === 'SIGNED_OUT') {
+        clearSession();
+        setNotice('');
+        return;
+      }
+      if (event === 'PASSWORD_RECOVERY') setPasswordDestination(true);
+      if (event === 'SIGNED_IN' && session?.user.id !== activeUser.current) {
+        clearSession();
+        setMode('loading');
+        // Supabase callbacks run under an auth lock: defer calls to getUser until it is released.
+        timer = setTimeout(
+          () =>
+            init().catch((e) => {
+              clearSession();
+              setError(e.message);
+            }),
+          0,
+        );
+      }
+    });
+    const focus = () => {
+      if (!demoActive.current)
+        void init().catch((e) => {
+          clearSession();
+          setError(e.message);
+        });
+    };
+    window.addEventListener('focus', focus);
+    return () => {
+      subscription.unsubscribe();
+      clearTimeout(timer);
+      window.removeEventListener('focus', focus);
+    };
+  }, [init, clearSession]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(''), 6000);
@@ -224,53 +329,67 @@ export default function Tracker() {
   }, [notice]);
   async function enterDemo() {
     setBusy(true);
+    setError('');
     try {
-      const stored = localStorage.getItem(DEMO_KEY);
-      const next = stored ? JSON.parse(stored) : sampleDemo();
+      const next = loadDemo();
+      demoActive.current = true;
+      sessionVersion.current++;
       setDemo(true);
       setData(next);
       setWorkspaces([next.workspace]);
       setMode('app');
       setEmail('Local demo');
       setTab('overview');
-    } catch {
-      setError('Browser storage is unavailable. Enable local storage to use the demo.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not initialise the local demo. Try again.');
     } finally {
       setBusy(false);
     }
   }
   async function save(action: string, payload: unknown) {
     if (!data) return;
+    const version = sessionVersion.current;
+    let next: Snapshot;
+    let createdId: string | undefined;
     if (demo) {
-      const next = demoCommand(data, action, payload);
-      localStorage.setItem(DEMO_KEY, JSON.stringify(next));
-      setData(next);
+      next = demoCommand(records!, action, payload);
+      saveDemo(next);
     } else {
-      await sendCommand(action, data.workspace.id, payload);
-      setData(await loadSnapshot(data.workspace));
+      const result = await sendCommand(action, data.workspace.id, payload);
+      createdId = typeof result.id === 'string' ? result.id : undefined;
+      next = await loadSnapshot(data.workspace);
     }
+    if (version !== sessionVersion.current) return;
+    setData(next);
+    if (activeLot)
+      setActiveLot(next.lots.find((l) => l.id === activeLot.id && !l.voided_at) ?? null);
+    if (action === 'purchase' && form?.kind === 'bundle') {
+      const lot = next.lots.find((l) =>
+        createdId ? l.id === createdId : !data.lots.some((old) => old.id === l.id),
+      );
+      if (lot) {
+        setTab('bundles');
+        setActiveLot(lot);
+      }
+    }
+    const newLine =
+      action === 'sale'
+        ? next.lines.find((l) =>
+            createdId ? l.sale_id === createdId : !data.lines.some((old) => old.id === l.id),
+          )
+        : undefined;
+    if (newLine) setTab('sales');
     setNotice(
-      action === 'invite'
-        ? 'Invitation created. Ask your collaborator to sign in.'
-        : 'Record saved. Your workspace is up to date.',
+      newLine
+        ? `Sale saved · ${gbp(profit(newLine))} profit on this item.`
+        : action === 'invite'
+          ? 'Invitation created. Ask your collaborator to sign in.'
+          : action === 'purchase'
+            ? form?.kind === 'bundle'
+              ? 'Bundle saved. Your items are ready to edit.'
+              : 'Item saved.'
+            : 'Saved. You’re up to date.',
     );
-  }
-  async function signIn(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      const { error } = await browserClient().auth.signInWithOtp({
-        email,
-        options: { emailRedirectTo: location.origin + '/auth/callback' },
-      });
-      if (error) throw error;
-      setNotice('Check your inbox for a sign-in link.');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not send sign-in email.');
-    } finally {
-      setBusy(false);
-    }
   }
   async function createWorkspace(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -280,9 +399,9 @@ export default function Tracker() {
       const name = String(new FormData(e.currentTarget).get('name') ?? '').trim();
       if (!name || name.length > 100)
         throw new Error('Enter a workspace name of up to 100 characters.');
-      const { error } = await browserClient().rpc('create_workspace', { p_name: name });
+      const { data: id, error } = await browserClient().rpc('create_workspace', { p_name: name });
       if (error) throw error;
-      await init();
+      await init(id);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create workspace.');
     } finally {
@@ -291,10 +410,13 @@ export default function Tracker() {
   }
   async function accept(id: string) {
     setBusy(true);
+    setError('');
     try {
-      const { error } = await browserClient().rpc('accept_invitation', { p_invitation: id });
+      const { data: workspaceId, error } = await browserClient().rpc('accept_invitation', {
+        p_invitation: id,
+      });
       if (error) throw error;
-      await init();
+      await init(workspaceId);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not accept invitation.');
     } finally {
@@ -302,11 +424,15 @@ export default function Tracker() {
     }
   }
   async function changeWorkspace(id: string) {
+    const version = ++sessionVersion.current;
     setBusy(true);
     setActiveLot(null);
     try {
       const w = workspaces.find((w) => w.id === id)!;
-      setData(await loadSnapshot(w));
+      const next = await loadSnapshot(w);
+      if (version !== sessionVersion.current) return;
+      setData(next);
+      activeWorkspace.current = w.id;
       setTab('overview');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Workspace could not load.');
@@ -321,6 +447,8 @@ export default function Tracker() {
         const { error } = await browserClient().auth.signOut();
         if (error) throw error;
       }
+      demoActive.current = false;
+      clearSession();
       setData(null);
       setDemo(false);
       setWorkspaces([]);
@@ -338,20 +466,18 @@ export default function Tracker() {
   function go(t: Tab) {
     setTab(t);
     setSearch('');
-    setLotFilter('');
-    setStatus('all');
     setActiveLot(null);
   }
   function resetDemo(sample: boolean) {
     try {
       const next = sample ? sampleDemo() : emptyDemo();
-      localStorage.setItem(DEMO_KEY, JSON.stringify(next));
+      saveDemo(next);
       setData(next);
       setWorkspaces([next.workspace]);
       void clearDemoFiles().catch(() => {});
       setNotice(sample ? 'Sample demo restored.' : 'Demo cleared. Add your first local record.');
-    } catch {
-      setError('Browser storage is full. Clear demo attachments and try again.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not reset the local demo. Try again.');
     }
   }
   const invitePanel = invitations.length > 0 && (
@@ -407,22 +533,13 @@ export default function Tracker() {
             <br />a little more organised.
           </h2>
           <p className="muted">Sign in to your private resale workspace.</p>
-          <form onSubmit={signIn}>
-            <label className="field">
-              <span>Email address</span>
-              <input
-                required
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@halocloset.co.uk"
-              />
-            </label>
-            <button className="primary" disabled={busy || !configured} type="submit">
-              {busy ? 'Sending…' : 'Email me a sign-in link'}
-              <ArrowRight size={18} />
-            </button>
-          </form>
+          <SignIn
+            onSignedIn={async () => {
+              setError('');
+              setNotice('');
+              await init();
+            }}
+          />
           {!configured && (
             <p className="form-note">
               Supabase isn’t connected yet. Add your new tracker project’s URL and publishable key
@@ -452,12 +569,34 @@ export default function Tracker() {
         </section>
       </main>
     );
+  if (passwordDestination && !demo)
+    return (
+      <main className="auth-page">
+        <Wordmark />
+        <PasswordSettings email={email} />
+        <button
+          className="secondary"
+          onClick={() => {
+            setPasswordDestination(false);
+            history.replaceState(null, '', '/');
+          }}
+        >
+          Continue to workspace
+        </button>
+        <button className="text-link" disabled={busy} onClick={signOut}>
+          Sign out
+        </button>
+      </main>
+    );
   if (mode === 'workspace' || !data)
     return (
       <main className="auth-page">
         <Wordmark />
         <h1>Make this space yours.</h1>
         <p className="muted">Create a business workspace or accept an invitation.</p>
+        <p className="form-note">
+          Signed in as {email}. A workspace you create belongs to your account.
+        </p>
         {invitePanel}
         <form className="panel" onSubmit={createWorkspace}>
           <label className="field">
@@ -468,6 +607,7 @@ export default function Tracker() {
             Create workspace <ArrowRight size={16} />
           </button>
         </form>
+        <PasswordSettings email={email} />
         {error && (
           <p className="error" role="alert">
             {error}
@@ -478,15 +618,7 @@ export default function Tracker() {
         </button>
       </main>
     );
-  const t = totals(data),
-    filtered = data.items.filter(
-      (i) =>
-        (status === 'all' || i.status === status) &&
-        (!lotFilter || i.lot_id === lotFilter) &&
-        `${i.title} ${i.brand} ${i.sku} ${i.category} ${i.size}`
-          .toLowerCase()
-          .includes(search.toLowerCase()),
-    );
+  const t = totals(data);
   const recent = [...data.sales].sort(
     (a, b) => b.sold_on.localeCompare(a.sold_on) || b.created_at.localeCompare(a.created_at),
   );
@@ -676,12 +808,17 @@ export default function Tracker() {
             <button
               key={n.id}
               onClick={() => go(n.id)}
-              className={tab === n.id ? 'active' : ''}
+              className={
+                tab === n.id ||
+                (n.id === 'more' && ['bundles', 'reports', 'expenses', 'settings'].includes(tab))
+                  ? 'active'
+                  : ''
+              }
               aria-current={tab === n.id ? 'page' : undefined}
             >
               <n.icon size={19} strokeWidth={1.6} />
               <span>{n.label}</span>
-              {n.id === 'inventory' && <small>{data.items.length}</small>}
+              {n.id === 'inventory' && <small aria-hidden="true">{data.items.length}</small>}
             </button>
           ))}
         </nav>
@@ -710,8 +847,7 @@ export default function Tracker() {
       <div className="app-main">
         <header className="topbar">
           <div className="breadcrumbs">
-            Workspace <span>/</span>{' '}
-            <strong>{nav.find((n) => n.id === tab)?.label ?? 'Settings'}</strong>
+            Workspace <span>/</span> <strong>{pageTitles[tab]}</strong>
           </div>
           <div>
             <span className="private-tag">
@@ -740,59 +876,39 @@ export default function Tracker() {
           </div>
         )}
         <main className="content" id="main-content">
-          <div className="page-heading">
+          {['bundles', 'reports', 'expenses', 'settings'].includes(tab) && (
+            <button className="text-link back-link" onClick={() => go('more')}>
+              <ArrowLeft size={18} />
+              More
+            </button>
+          )}
+          <div className="page-heading simple-heading">
             <div>
-              <div className="eyebrow">
-                {tab === 'overview'
-                  ? 'A LITTLE MORE IN CONTROL'
-                  : 'YOUR BUSINESS, BEAUTIFULLY ORGANISED'}
-              </div>
-              <h1>
-                {tab === 'overview'
-                  ? 'Your business, at a glance.'
-                  : tab === 'inventory'
-                    ? 'Every find, accounted for.'
-                    : tab === 'bundles'
-                      ? 'From haul to high potential.'
-                      : tab === 'sales'
-                        ? 'The wins, and the numbers.'
-                        : tab === 'reports'
-                          ? 'A clearer picture.'
-                          : 'Your space. Your people.'}
-              </h1>
-              <p>
-                {tab === 'overview'
-                  ? 'Keep an eye on your stock, celebrate your sales, and know where you stand.'
-                  : tab === 'inventory'
-                    ? 'A home for your next best seller.'
-                    : tab === 'bundles'
-                      ? 'Track your purchases and follow every item’s journey.'
-                      : tab === 'sales'
-                        ? 'Record sales, keep track of payouts and preserve your history.'
-                        : tab === 'reports'
-                          ? 'Bookkeeping and tax-preparation aids for your resale business.'
-                          : 'Manage your workspace and its authorised members.'}
-              </p>
+              <div className="eyebrow">HALOCLOSET TRACKER</div>
+              <h1>{pageTitles[tab]}</h1>
             </div>
-            {tab !== 'settings' && (
-              <button
-                className="primary"
-                onClick={() =>
-                  openForm(
-                    tab === 'bundles'
-                      ? { kind: 'bundle' }
-                      : tab === 'reports'
-                        ? { kind: 'expense' }
-                        : { kind: 'single' },
-                  )
-                }
-              >
-                <Plus size={18} />
-                {tab === 'bundles'
-                  ? 'Add purchase bundle'
-                  : tab === 'reports'
-                    ? 'Add expense'
-                    : 'Add item'}
+            {tab === 'inventory' && (
+              <button className="primary" onClick={() => setQuick('add')}>
+                <Plus size={19} />
+                Add Stock
+              </button>
+            )}
+            {tab === 'sales' && (
+              <button className="primary" onClick={() => setQuick('sale')}>
+                <Plus size={19} />
+                Record Sale
+              </button>
+            )}
+            {tab === 'bundles' && (
+              <button className="primary" onClick={() => openForm({ kind: 'bundle' })}>
+                <Plus size={19} />
+                Add Bundle
+              </button>
+            )}
+            {['expenses', 'reports'].includes(tab) && (
+              <button className="primary" onClick={() => openForm({ kind: 'expense' })}>
+                <Plus size={19} />
+                Add expense
               </button>
             )}
           </div>
@@ -810,326 +926,28 @@ export default function Tracker() {
             </p>
           )}
           {tab === 'overview' && (
-            <>
-              <section className="stats-grid" aria-label="Business totals">
-                <Stat
-                  label="Gross sales revenue"
-                  value={gbp(t.gross)}
-                  detail="Before fees and returns · all time"
-                  icon={<ArrowUpRight size={17} />}
-                  accent
-                />
-                <Stat
-                  label="Realised item profit"
-                  value={gbp(t.profit)}
-                  detail="After item costs and sale reversals"
-                  icon={<Wallet size={17} />}
-                />
-                <Stat
-                  label="Items sold"
-                  value={String(t.sold)}
-                  detail="Sales less returned / cancelled items"
-                  icon={<ShoppingBag size={17} />}
-                />
-                <Stat
-                  label="Available inventory"
-                  value={String(t.available)}
-                  detail={`${gbp(t.stockCost)} in unsold stock`}
-                  icon={<Shirt size={17} />}
-                />
-              </section>
-              <div className="overview-middle">
-                <section className="panel chart-panel">
-                  <div className="panel-heading">
-                    <div>
-                      <h2>Your sales story</h2>
-                      <p>Little wins, adding up.</p>
-                    </div>
-                    <select
-                      aria-label="Chart year"
-                      value={year}
-                      onChange={(e) => setYear(Number(e.target.value))}
-                    >
-                      {Array.from({ length: 7 }, (_, i) => Number(today().slice(0, 4)) - i).map(
-                        (y) => (
-                          <option key={y}>{y}</option>
-                        ),
-                      )}
-                    </select>
-                  </div>
-                  <div className="legend">
-                    <span>
-                      <i />
-                      Gross sales
-                    </span>
-                    <span>
-                      <i />
-                      Realised profit
-                    </span>
-                  </div>
-                  <Chart data={data} year={year} />
-                </section>
-                <section className="panel cash-panel">
-                  <div className="panel-heading">
-                    <h2>Follow the money</h2>
-                    <Wallet size={19} />
-                  </div>
-                  <span className="eyebrow">NET CASH MOVEMENT</span>
-                  <strong className={t.cash < 0 ? 'negative' : ''}>{gbp(t.cash)}</strong>
-                  <p>
-                    Cash received less purchase spending,
-                    <br className="desktop-break" /> paid selling costs and expenses.
-                  </p>
-                  <div className="cash-row">
-                    <span>
-                      <ArrowUpRight size={16} />
-                      Cash invested / paid
-                    </span>
-                    <b>{gbp(t.invested)}</b>
-                  </div>
-                  <div className="cash-row">
-                    <span>
-                      <ArrowDownLeft size={16} />
-                      Cash recovered
-                    </span>
-                    <b>{gbp(t.recovered)}</b>
-                  </div>
-                  <div className="cash-row">
-                    <span>Awaiting payout</span>
-                    <b>{gbp(t.unpaid)}</b>
-                  </div>
-                  <button className="text-link" onClick={() => go('reports')}>
-                    View reconciliation <ArrowRight size={15} />
-                  </button>
-                </section>
-              </div>
-              <div className="overview-bottom">
-                <section className="panel">
-                  <div className="panel-heading">
-                    <div>
-                      <h2>Recent sales</h2>
-                      <p>Good finds. New homes.</p>
-                    </div>
-                    <button className="text-link" onClick={() => go('sales')}>
-                      View all <ArrowRight size={15} />
-                    </button>
-                  </div>
-                  {!recent.length ? (
-                    <Empty
-                      title="Your first sale starts here"
-                      description="Add stock, then record its sale from inventory."
-                      action={() => go('inventory')}
-                      label="Open inventory"
-                    />
-                  ) : (
-                    <div className="recent-sales">
-                      {recent.slice(0, 4).map((s) => {
-                        const line = data.lines.find((l) => l.sale_id === s.id)!,
-                          item = data.items.find((i) => i.id === line.item_id)!;
-                        return (
-                          <button
-                            className="recent-sale"
-                            key={s.id}
-                            onClick={() => openForm({ kind: 'edit', item })}
-                          >
-                            <ItemPhoto item={item} demo={demo} />
-                            <span>
-                              <strong>{item.title}</strong>
-                              <small>
-                                {s.channel} <i>·</i> {s.sold_on}
-                              </small>
-                            </span>
-                            <span>
-                              <strong>{gbp(line.gross_pence)}</strong>
-                              <small
-                                className={
-                                  s.state === 'completed' && profit(line) >= 0 ? 'positive' : ''
-                                }
-                              >
-                                {s.state === 'completed'
-                                  ? `${gbp(profit(line))} profit`
-                                  : labelStatus(s.state)}
-                              </small>
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </section>
-                <section className="quick-card">
-                  <span className="eyebrow">FRESH FINDS?</span>
-                  <Package size={35} strokeWidth={1} />
-                  <h2>
-                    A new haul,
-                    <br />
-                    without the admin.
-                  </h2>
-                  <p>
-                    Add a whole bundle in one go.
-                    <br />
-                    We’ll take care of the cost split.
-                  </p>
-                  <button className="secondary" onClick={() => openForm({ kind: 'bundle' })}>
-                    Add a purchase bundle <ArrowRight size={16} />
-                  </button>
-                </section>
-              </div>
-              <p className="quiet-foot">
-                <span /> All figures in GBP · Item profit and cash movement are tracked separately.
-              </p>
-            </>
+            <Home
+              data={data}
+              add={() => setQuick('add')}
+              sell={() => setQuick('sale')}
+              stock={() => go('inventory')}
+              sales={() => go('sales')}
+              edit={(item) => openForm({ kind: 'edit', item })}
+              purchase={(lot) => {
+                go('bundles');
+                setActiveLot(lot);
+              }}
+              expenses={() => go('expenses')}
+            />
           )}
           {tab === 'inventory' && (
-            <>
-              <div className="inventory-summary">
-                <span>
-                  <b>{data.items.length}</b> total items
-                </span>
-                <span>
-                  <b>{t.available}</b> available
-                </span>
-                <span>
-                  <b>{gbp(t.stockCost)}</b> unsold stock at cost
-                </span>
-              </div>
-              <div className="toolbar">
-                <label className="search">
-                  <Search size={17} />
-                  <input
-                    aria-label="Search inventory"
-                    placeholder="Search title, brand or SKU…"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </label>
-                <select
-                  aria-label="Filter status"
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                >
-                  <option value="all">All statuses</option>
-                  {statuses.map((s) => (
-                    <option value={s} key={s}>
-                      {labelStatus(s)}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Filter purchase lot"
-                  value={lotFilter}
-                  onChange={(e) => setLotFilter(e.target.value)}
-                >
-                  <option value="">All purchases</option>
-                  {data.lots.map((l) => (
-                    <option value={l.id} key={l.id}>
-                      {l.title}
-                    </option>
-                  ))}
-                </select>
-                <div className="view-toggle">
-                  <button
-                    className={view === 'grid' ? 'active' : ''}
-                    aria-label="Grid view"
-                    aria-pressed={view === 'grid'}
-                    onClick={() => setView('grid')}
-                  >
-                    <Grid2X2 size={18} />
-                  </button>
-                  <button
-                    className={view === 'list' ? 'active' : ''}
-                    aria-label="List view"
-                    aria-pressed={view === 'list'}
-                    onClick={() => setView('list')}
-                  >
-                    <List size={18} />
-                  </button>
-                </div>
-              </div>
-              {!filtered.length ? (
-                <div className="panel">
-                  <Empty
-                    title={
-                      data.items.length ? 'No matching finds' : 'Make room for your first find'
-                    }
-                    description={
-                      data.items.length
-                        ? 'Try a different search or filter.'
-                        : 'Add one item or a whole purchase bundle to start tracking.'
-                    }
-                    action={
-                      data.items.length
-                        ? () => {
-                            setSearch('');
-                            setStatus('all');
-                            setLotFilter('');
-                          }
-                        : () => openForm({ kind: 'single' })
-                    }
-                    label={data.items.length ? 'Clear filters' : 'Add your first item'}
-                  />
-                </div>
-              ) : (
-                <div className={view === 'grid' ? 'inventory-grid' : 'inventory-list'}>
-                  {filtered.map((item) => {
-                    const l = data.lots.find((l) => l.id === item.lot_id)!;
-                    return (
-                      <article className="item-card" key={item.id}>
-                        <button
-                          className="photo-button"
-                          aria-label={`Edit ${item.title}`}
-                          onClick={() => openForm({ kind: 'edit', item })}
-                        >
-                          <ItemPhoto item={item} demo={demo} />
-                          <span className={`status status-${item.status}`}>
-                            {labelStatus(item.status)}
-                          </span>
-                        </button>
-                        <div className="item-details">
-                          <small>
-                            {item.brand || 'Brand not recorded'} {item.size && `· ${item.size}`}
-                          </small>
-                          <button
-                            className="item-title"
-                            onClick={() => openForm({ kind: 'edit', item })}
-                          >
-                            {item.title}
-                          </button>
-                          <span className="item-lot">
-                            {l.title} · {item.sku || 'No SKU'}
-                          </span>
-                          <div className="item-prices">
-                            <span>
-                              Cost <b>{gbp(item.cost_pence)}</b>
-                            </span>
-                            <span>
-                              Listing{' '}
-                              <b>{item.listing_pence === null ? '—' : gbp(item.listing_pence)}</b>
-                            </span>
-                          </div>
-                          <div className="item-actions">
-                            <button
-                              className="secondary"
-                              onClick={() => openForm({ kind: 'edit', item })}
-                            >
-                              Edit details
-                            </button>
-                            {!['sold', 'archived'].includes(item.status) && (
-                              <button
-                                className="text-link"
-                                onClick={() => openForm({ kind: 'sale', item })}
-                              >
-                                Record sale <ArrowRight size={14} />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </>
+            <Stock
+              data={data}
+              demo={demo}
+              add={() => setQuick('add')}
+              edit={(item) => openForm({ kind: 'edit', item })}
+              sell={(item) => openForm({ kind: 'sale', item })}
+            />
           )}
           {tab === 'bundles' && (
             <>
@@ -1163,10 +981,25 @@ export default function Tracker() {
                       {gbp(activeLot.purchase_pence)} + acquisition{' '}
                       {gbp(activeLot.additional_pence)}.
                     </p>
+                    <details className="more-details">
+                      <summary>More options</summary>
+                      <div>
+                        <button
+                          className="secondary"
+                          onClick={() => openForm({ kind: 'remove', lot: activeLot })}
+                        >
+                          Remove mistaken entry
+                        </button>
+                        <p className="form-note">
+                          Only for a purchase entered by mistake. This removes the whole purchase
+                          from stock and spending totals.
+                        </p>
+                      </div>
+                    </details>
                     {lotData(activeLot).items.map((i) => (
                       <div className="lot-item" key={i.id}>
                         <span>
-                          <strong>{i.title}</strong>
+                          <strong>{itemName(i, activeLot)}</strong>
                           <small>
                             {labelStatus(i.status)} · Allocated {gbp(i.cost_pence)}
                           </small>
@@ -1230,7 +1063,7 @@ export default function Tracker() {
                                 ['Original cost', gbp(l.purchase_pence + l.additional_pence)],
                                 [
                                   'Sold / remaining',
-                                  `${items.filter((i) => i.status === 'sold').length} / ${items.filter((i) => i.status !== 'sold').length}`,
+                                  `${items.filter((i) => i.status === 'sold').length} / ${items.filter((i) => !['sold', 'archived'].includes(i.status)).length}`,
                                 ],
                                 ['Gross sales', gbp(lt.gross)],
                                 ['Realised profit', gbp(lt.profit)],
@@ -1238,7 +1071,7 @@ export default function Tracker() {
                                   'Remaining stock at cost',
                                   gbp(
                                     items
-                                      .filter((i) => i.status !== 'sold')
+                                      .filter((i) => !['sold', 'archived'].includes(i.status))
                                       .reduce((a, i) => a + i.cost_pence, 0),
                                   ),
                                 ],
@@ -1264,15 +1097,16 @@ export default function Tracker() {
           )}
           {tab === 'sales' && (
             <>
+              <CashPosition data={data} reports={() => go('reports')} />
               <div className="inventory-summary">
                 <span>
-                  <b>{gbp(t.gross)}</b> gross sales
+                  <b>{gbp(t.gross - t.revenueReversed)}</b> sales after refunds
                 </span>
                 <span>
-                  <b>{gbp(t.profit)}</b> realised item profit
+                  <b>{gbp(t.profit)}</b> profit on sold items
                 </span>
                 <span>
-                  <b>{gbp(t.unpaid)}</b> awaiting payout
+                  <b>{gbp(t.unpaid)}</b> not yet received
                 </span>
               </div>
               <div className="toolbar">
@@ -1285,7 +1119,7 @@ export default function Tracker() {
                     onChange={(e) => setSearch(e.target.value)}
                   />
                 </label>
-                <button className="secondary" onClick={() => go('inventory')}>
+                <button className="secondary" onClick={() => setQuick('sale')}>
                   Choose an item to sell <ArrowRight size={15} />
                 </button>
               </div>
@@ -1293,9 +1127,9 @@ export default function Tracker() {
                 {!recent.length ? (
                   <Empty
                     title="A fresh start for your sales"
-                    description="Record a sale from an inventory item to see it here."
+                    description="Choose an item from your stock, then confirm its sale."
                     action={() => go('inventory')}
-                    label="Open inventory"
+                    label="Open Stock"
                   />
                 ) : (
                   recent
@@ -1319,7 +1153,10 @@ export default function Tracker() {
                               className="item-title"
                               onClick={() => openForm({ kind: 'edit', item })}
                             >
-                              {item.title}
+                              {itemName(
+                                item,
+                                data.lots.find((l) => l.id === item.lot_id),
+                              )}
                             </button>
                             <small>
                               {s.channel} · {s.sold_on} · {s.reference || 'No order reference'}
@@ -1373,249 +1210,374 @@ export default function Tracker() {
           )}
           {tab === 'reports' && (
             <>
-              <section className="panel report-filters">
-                <label className="field">
-                  <span>Summary period</span>
-                  <select
-                    aria-label="Report period"
-                    defaultValue="year"
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      if (value === 'custom') return;
-                      if (value.startsWith('tax:')) {
-                        const range = taxYear(Number(value.slice(4)));
-                        setStart(range.start);
-                        setEnd(range.end);
-                      } else if (value === 'month') {
-                        setStart(today().slice(0, 7) + '-01');
-                        setEnd(today());
-                      } else {
-                        setStart(today().slice(0, 4) + '-01-01');
-                        setEnd(today().slice(0, 4) + '-12-31');
-                      }
-                    }}
-                  >
-                    <option value="year">Current calendar year</option>
-                    <option value="month">Current month</option>
-                    {Array.from({ length: 6 }, (_, i) => taxYearFor(today()) - i).map((y) => (
-                      <option key={y} value={`tax:${y}`}>
-                        UK tax year {y}/{String(y + 1).slice(2)} · 6 Apr – 5 Apr
-                      </option>
-                    ))}
-                    <option value="custom">Custom date range</option>
-                  </select>
-                </label>
-                <label className="field">
-                  <span>From</span>
-                  <input
-                    type="date"
-                    aria-label="Report start"
-                    value={start}
-                    onChange={(e) => setStart(e.target.value)}
-                  />
-                </label>
-                <label className="field">
-                  <span>To</span>
-                  <input
-                    type="date"
-                    aria-label="Report end"
-                    value={end}
-                    onChange={(e) => setEnd(e.target.value)}
-                  />
-                </label>
-              </section>
-              {start > end && (
-                <p className="error" role="alert">
-                  Start date must be on or before end date.
-                </p>
-              )}
-              <section className="stats-grid report-stats">
+              <p className="report-period">
+                {start} to {end} · Profit is from sold items; expenses are separate.
+              </p>
+              <section className="stats-grid report-stats" aria-label="Report summary">
                 <Stat
                   label="Gross sales"
                   value={gbp(report.gross)}
-                  detail={`${gbp(report.revenueReversed)} reversed in period`}
-                  icon={<ArrowUpRight size={17} />}
+                  detail="Before returns and fees"
+                  icon={<ShoppingBag size={19} />}
+                />
+                <Stat
+                  label="Spending"
+                  value={gbp(report.purchaseSpending)}
+                  detail="Stock and acquisition costs"
+                  icon={<Package size={19} />}
+                />
+                <Stat
+                  label="Profit on sold items"
+                  value={gbp(report.profit)}
+                  detail="From sold items, after returns"
+                  icon={<Wallet size={19} />}
                   accent
                 />
                 <Stat
-                  label="Realised item profit"
-                  value={gbp(report.profit)}
-                  detail="Based on sale and reversal dates"
-                  icon={<Wallet size={17} />}
-                />
-                <Stat
-                  label="Purchase spending"
-                  value={gbp(report.purchaseSpending)}
-                  detail="Including acquisition costs"
-                  icon={<Package size={17} />}
-                />
-                <Stat
-                  label="Net cash movement"
-                  value={gbp(report.cash)}
-                  detail="Based on payment dates"
-                  icon={<ArrowDownLeft size={17} />}
+                  label="Expenses"
+                  value={gbp(report.expenses)}
+                  detail="General business expenses"
+                  icon={<ArrowUpRight size={19} />}
                 />
               </section>
-              <section className="panel">
-                <div className="panel-heading">
-                  <h2>Item profit reconciliation</h2>
+              <details className="detail-section">
+                <summary>Date range & UK tax year</summary>
+                <div>
+                  {' '}
+                  <section className="panel report-filters">
+                    <label className="field">
+                      <span>Summary period</span>
+                      <select
+                        aria-label="Report period"
+                        defaultValue="year"
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          if (value === 'custom') return;
+                          if (value.startsWith('tax:')) {
+                            const range = taxYear(Number(value.slice(4)));
+                            setStart(range.start);
+                            setEnd(range.end);
+                          } else if (value === 'month') {
+                            setStart(today().slice(0, 7) + '-01');
+                            setEnd(today());
+                          } else {
+                            setStart(today().slice(0, 4) + '-01-01');
+                            setEnd(today().slice(0, 4) + '-12-31');
+                          }
+                        }}
+                      >
+                        <option value="year">Current calendar year</option>
+                        <option value="month">Current month</option>
+                        {Array.from({ length: 6 }, (_, i) => taxYearFor(today()) - i).map((y) => (
+                          <option key={y} value={`tax:${y}`}>
+                            UK tax year {y}/{String(y + 1).slice(2)} · 6 Apr – 5 Apr
+                          </option>
+                        ))}
+                        <option value="custom">Custom date range</option>
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>From</span>
+                      <input
+                        type="date"
+                        aria-label="Report start"
+                        value={start}
+                        onChange={(e) => setStart(e.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>To</span>
+                      <input
+                        type="date"
+                        aria-label="Report end"
+                        value={end}
+                        onChange={(e) => setEnd(e.target.value)}
+                      />
+                    </label>
+                  </section>
+                  {start > end && (
+                    <p className="error" role="alert">
+                      Start date must be on or before end date.
+                    </p>
+                  )}
                 </div>
-                {[
-                  ['Gross sales dated in the period', report.gross],
-                  ['Less revenue reversed in the period', -report.revenueReversed],
-                  ['Less sold purchase cost, net of restored stock', -report.costOfSales],
-                  ['Less all direct selling costs, including fees', -report.sellingCosts],
-                  ['Realised item profit', report.profit],
-                ].map(([label, value]) => (
-                  <div className="reconcile-row" key={label}>
-                    <span>{label}</span>
-                    <b>{gbp(Number(value))}</b>
-                  </div>
-                ))}
-                <p className="form-note">
-                  Unsold purchase costs stay in inventory rather than reducing item profit. General
-                  business expenses are shown separately in the cash reconciliation.
-                </p>
-              </section>
-              <div className="reports-grid">
-                <section className="panel">
+              </details>
+              <details className="detail-section">
+                <summary>Monthly chart</summary>
+                <div className="panel chart-panel">
                   <div className="panel-heading">
-                    <h2>Cash reconciliation</h2>
-                    <Wallet size={19} />
-                  </div>
-                  {[
-                    ['Cash receipts after marketplace fees', report.receipts],
-                    ['Less full cash refunds', -report.refunds],
-                    ['Less purchase & acquisition spending', -report.purchaseSpending],
-                    [
-                      'Less shipping, packaging & other costs',
-                      -(report.invested - report.purchaseSpending - report.expenses),
-                    ],
-                    ['Less general business expenses', -report.expenses],
-                    ['Net cash movement', report.cash],
-                  ].map(([label, value]) => (
-                    <div className="reconcile-row" key={label}>
-                      <span>{label}</span>
-                      <b>{gbp(Number(value))}</b>
-                    </div>
-                  ))}
-                  <p className="form-note">
-                    Cash receipts use the payout date and gross sale value less withheld marketplace
-                    fees. Non-fee selling costs are paid on the sale date. Purchases and expenses
-                    use their payment dates. Unpaid sales don’t create cash receipts.
-                  </p>
-                </section>
-                <section className="panel">
-                  <div className="panel-heading">
-                    <h2>Export your records</h2>
-                    <Download size={19} />
-                  </div>
-                  <p className="muted">
-                    CSV files for the selected dates, ready for your own bookkeeping or accountant.
-                  </p>
-                  {(['items', 'purchases', 'sales', 'expenses'] as const).map((kind) => (
-                    <button
-                      className="export-row"
-                      key={kind}
-                      disabled={!start || !end || start > end}
-                      onClick={() => exportCSV(kind)}
+                    <h2>Sales & sold-item profit</h2>
+                    <select
+                      aria-label="Chart year"
+                      value={year}
+                      onChange={(e) => setYear(Number(e.target.value))}
                     >
-                      <span>
-                        {labelStatus(kind)}
-                        <small>
-                          {kind === 'items'
-                            ? 'Items purchased in the period, with current status'
-                            : kind === 'sales'
-                              ? 'Sales, payouts or reversals dated in the period'
-                              : kind === 'purchases'
-                                ? 'Original lot expenditure, counted once'
-                                : 'General expenses paid in the period'}
-                        </small>
-                      </span>
-                      <Download size={18} />
-                    </button>
-                  ))}
-                </section>
-              </div>
-              <section className="panel">
-                <div className="panel-heading">
-                  <h2>Monthly summary</h2>
+                      {Array.from({ length: 7 }, (_, i) => Number(today().slice(0, 4)) - i).map(
+                        (y) => (
+                          <option key={y}>{y}</option>
+                        ),
+                      )}
+                    </select>
+                  </div>
+                  <div className="legend">
+                    <span>
+                      <i />
+                      Gross sales
+                    </span>
+                    <span>
+                      <i />
+                      Sold-item profit
+                    </span>
+                  </div>
+                  <Chart data={data} year={year} />
                 </div>
-                <div
-                  className="table-wrap"
-                  tabIndex={0}
-                  role="region"
-                  aria-label="Scrollable monthly summary"
-                >
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Month</th>
-                        <th>Gross sales</th>
-                        <th>Reversed revenue</th>
-                        <th>Item profit</th>
-                        <th>Purchases</th>
-                        <th>Expenses</th>
-                        <th>Net cash</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {reportMonths(start, end).map((month) => {
-                        const r = totals(data, month.start, month.end);
-                        return (
-                          <tr key={month.key}>
-                            <td>{month.label}</td>
-                            {[
-                              r.gross,
-                              r.revenueReversed,
-                              r.profit,
-                              r.purchaseSpending,
-                              r.expenses,
-                              r.cash,
-                            ].map((v, j) => (
-                              <td key={j}>{gbp(v)}</td>
-                            ))}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-              <section className="panel">
-                <div className="panel-heading">
-                  <h2>Business expenses</h2>
-                  <button className="text-link" onClick={() => openForm({ kind: 'expense' })}>
-                    Add expense <Plus size={16} />
-                  </button>
-                </div>
-                {data.expenses.filter((e) => inRange(e.spent_on, start, end)).length ? (
-                  data.expenses
-                    .filter((e) => inRange(e.spent_on, start, end))
-                    .map((e) => (
-                      <div className="reconcile-row" key={e.id}>
-                        <span>
-                          {e.title}
-                          <small>
-                            {e.spent_on} · {e.notes}
-                          </small>
-                        </span>
-                        <b>{gbp(e.amount_pence)}</b>
+              </details>
+              <details className="detail-section">
+                <summary>Financial detail & CSV exports</summary>
+                <div>
+                  <section className="panel">
+                    <div className="panel-heading">
+                      <h2>Item profit reconciliation</h2>
+                    </div>
+                    {[
+                      ['Gross sales dated in the period', report.gross],
+                      ['Less revenue reversed in the period', -report.revenueReversed],
+                      ['Less sold purchase cost, net of restored stock', -report.costOfSales],
+                      ['Less all direct selling costs, including fees', -report.sellingCosts],
+                      ['Realised item profit', report.profit],
+                    ].map(([label, value]) => (
+                      <div className="reconcile-row" key={label}>
+                        <span>{label}</span>
+                        <b>{gbp(Number(value))}</b>
                       </div>
-                    ))
-                ) : (
-                  <p className="muted">No general expenses recorded in this period.</p>
-                )}
-              </section>
+                    ))}
+                    <p className="form-note">
+                      Unsold purchase costs stay in inventory rather than reducing item profit.
+                      General business expenses are shown separately in the cash reconciliation.
+                    </p>
+                    <p className="form-note">
+                      Current archived stock at purchase cost: {gbp(t.archivedCost)}. These items
+                      are no longer in remaining inventory value. Their actual purchase spending is
+                      retained; archiving does not record a refund or change sold-item profit.
+                    </p>
+                  </section>
+                  <div className="reports-grid">
+                    <section className="panel">
+                      <div className="panel-heading">
+                        <h2>Cash reconciliation</h2>
+                        <Wallet size={19} />
+                      </div>
+                      {[
+                        ['Cash receipts after marketplace fees', report.receipts],
+                        ['Less full cash refunds', -report.refunds],
+                        ['Less purchase & acquisition spending', -report.purchaseSpending],
+                        [
+                          'Less shipping, packaging & other costs',
+                          -(report.invested - report.purchaseSpending - report.expenses),
+                        ],
+                        ['Less general business expenses', -report.expenses],
+                        ['Net cash movement', report.cash],
+                      ].map(([label, value]) => (
+                        <div className="reconcile-row" key={label}>
+                          <span>{label}</span>
+                          <b>{gbp(Number(value))}</b>
+                        </div>
+                      ))}
+                      <p className="form-note">
+                        Cash receipts use the payout date and gross sale value less withheld
+                        marketplace fees. Non-fee selling costs are paid on the sale date. Purchases
+                        and expenses use their payment dates. Unpaid sales don’t create cash
+                        receipts.
+                      </p>
+                    </section>
+                    <section className="panel">
+                      <div className="panel-heading">
+                        <h2>Export your records</h2>
+                        <Download size={19} />
+                      </div>
+                      <p className="muted">
+                        CSV files for the selected dates, ready for your own bookkeeping or
+                        accountant.
+                      </p>
+                      {(['items', 'purchases', 'sales', 'expenses'] as const).map((kind) => (
+                        <button
+                          className="export-row"
+                          key={kind}
+                          disabled={!start || !end || start > end}
+                          onClick={() => exportCSV(kind)}
+                        >
+                          <span>
+                            {labelStatus(kind)}
+                            <small>
+                              {kind === 'items'
+                                ? 'Items purchased in the period, with current status'
+                                : kind === 'sales'
+                                  ? 'Sales, payouts or reversals dated in the period'
+                                  : kind === 'purchases'
+                                    ? 'Original lot expenditure, counted once'
+                                    : 'General expenses paid in the period'}
+                            </small>
+                          </span>
+                          <Download size={18} />
+                        </button>
+                      ))}
+                    </section>
+                  </div>
+                  <section className="panel">
+                    <div className="panel-heading">
+                      <h2>Monthly summary</h2>
+                    </div>
+                    <div
+                      className="table-wrap"
+                      tabIndex={0}
+                      role="region"
+                      aria-label="Scrollable monthly summary"
+                    >
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Month</th>
+                            <th>Gross sales</th>
+                            <th>Reversed revenue</th>
+                            <th>Item profit</th>
+                            <th>Purchases</th>
+                            <th>Expenses</th>
+                            <th>Net cash</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {reportMonths(start, end).map((month) => {
+                            const r = totals(data, month.start, month.end);
+                            return (
+                              <tr key={month.key}>
+                                <td>{month.label}</td>
+                                {[
+                                  r.gross,
+                                  r.revenueReversed,
+                                  r.profit,
+                                  r.purchaseSpending,
+                                  r.expenses,
+                                  r.cash,
+                                ].map((v, j) => (
+                                  <td key={j}>{gbp(v)}</td>
+                                ))}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                  <section className="panel">
+                    <div className="panel-heading">
+                      <h2>Business expenses</h2>
+                      <button className="text-link" onClick={() => openForm({ kind: 'expense' })}>
+                        Add expense <Plus size={16} />
+                      </button>
+                    </div>
+                    {data.expenses.filter((e) => inRange(e.spent_on, start, end)).length ? (
+                      data.expenses
+                        .filter((e) => inRange(e.spent_on, start, end))
+                        .map((e) => (
+                          <div className="reconcile-row" key={e.id}>
+                            <span>
+                              {e.title}
+                              <small>
+                                {e.spent_on} · {e.notes}
+                              </small>
+                            </span>
+                            <b>{gbp(e.amount_pence)}</b>
+                          </div>
+                        ))
+                    ) : (
+                      <p className="muted">No general expenses recorded in this period.</p>
+                    )}
+                  </section>
+                </div>
+              </details>
               <p className="quiet-foot">
                 Bookkeeping and tax-preparation aids. These reports do not calculate tax liabilities
                 or provide HMRC filing or approval. Archived items remain in purchase records;
-                dashboard available stock excludes archived items.
+                dashboard stock counts and remaining inventory value exclude archived items.
               </p>
             </>
           )}
+          {tab === 'more' && (
+            <div className="more-grid">
+              {[
+                {
+                  label: 'Purchases & Bundles',
+                  description: 'Your hauls, items and cost splits',
+                  icon: Package,
+                  tab: 'bundles',
+                },
+                {
+                  label: 'Expenses',
+                  description: 'Postage supplies and business spending',
+                  icon: Wallet,
+                  tab: 'expenses',
+                },
+                {
+                  label: 'Reports',
+                  description: 'Charts, date ranges and CSV exports',
+                  icon: ChartNoAxesCombined,
+                  tab: 'reports',
+                },
+                {
+                  label: 'Settings',
+                  description: 'Your workspace, people and preferences',
+                  icon: Settings,
+                  tab: 'settings',
+                },
+              ].map((link) => (
+                <button className="choice-card" key={link.tab} onClick={() => go(link.tab as Tab)}>
+                  <span className="choice-icon">
+                    <link.icon size={25} />
+                  </span>
+                  <span>
+                    <strong>{link.label}</strong>
+                    <small>{link.description}</small>
+                  </span>
+                  <ArrowRight size={19} />
+                </button>
+              ))}
+            </div>
+          )}
+          {tab === 'expenses' && (
+            <section className="panel expenses-list">
+              <div className="panel-heading">
+                <h2>Business expenses</h2>
+                <span>{data.expenses.length} recorded</span>
+              </div>
+              {!data.expenses.length ? (
+                <Empty
+                  title="No expenses yet"
+                  description="Record general business spending here. Stock purchases and sale costs already have their own place."
+                  action={() => openForm({ kind: 'expense' })}
+                  label="Add expense"
+                />
+              ) : (
+                [...data.expenses]
+                  .sort((a, b) => b.spent_on.localeCompare(a.spent_on))
+                  .map((e) => (
+                    <div className="reconcile-row" key={e.id}>
+                      <span>
+                        {e.title}
+                        <small>
+                          {e.spent_on}
+                          {e.notes && ' · ' + e.notes}
+                        </small>
+                      </span>
+                      <b>{gbp(e.amount_pence)}</b>
+                    </div>
+                  ))
+              )}
+            </section>
+          )}
           {tab === 'settings' && (
             <div className="settings-grid">
+              <ThemeControl />
+              {!demo && <PasswordSettings email={email} />}
               <section className="panel">
                 <h2>Workspace details</h2>
                 <p className="muted">{data.workspace.name}</p>
@@ -1720,20 +1682,68 @@ export default function Tracker() {
         </footer>
       </div>
       <nav className="mobile-nav" aria-label="Mobile navigation">
-        {nav.map((n) => (
-          <button
-            key={n.id}
-            className={tab === n.id ? 'active' : ''}
-            aria-current={tab === n.id ? 'page' : undefined}
-            onClick={() => go(n.id)}
-          >
-            <n.icon size={20} />
-            <span>{n.label}</span>
-          </button>
+        {nav.map((n, i) => (
+          <ReactFragment key={n.id}>
+            {i === 2 && (
+              <button
+                className="nav-add"
+                aria-label="Add"
+                aria-pressed={quick === 'add'}
+                onClick={() => setQuick('add')}
+              >
+                <span className="nav-add-icon">
+                  <Plus size={25} />
+                </span>
+                <span>Add</span>
+              </button>
+            )}
+            <button
+              className={
+                tab === n.id ||
+                (n.id === 'more' && ['bundles', 'reports', 'expenses', 'settings'].includes(tab))
+                  ? 'active'
+                  : ''
+              }
+              aria-current={tab === n.id ? 'page' : undefined}
+              onClick={() => go(n.id)}
+            >
+              <n.icon size={22} />
+              <span>{n.label}</span>
+            </button>
+          </ReactFragment>
         ))}
       </nav>
+      {quick === 'add' && (
+        <AddChoice
+          close={() => setQuick(null)}
+          choose={(kind) => {
+            setQuick(null);
+            openForm({ kind });
+          }}
+        />
+      )}
+      {quick === 'sale' && (
+        <SaleChoice
+          data={data}
+          demo={demo}
+          close={() => setQuick(null)}
+          add={() => setQuick('add')}
+          choose={(item) => {
+            setQuick(null);
+            openForm({ kind: 'sale', item });
+          }}
+        />
+      )}
       {form && (
-        <RecordForm form={form} data={data} demo={demo} save={save} close={() => setForm(null)} />
+        <RecordForm
+          key={form.kind}
+          form={form}
+          data={data}
+          demo={demo}
+          save={save}
+          close={() => setForm(null)}
+          open={openForm}
+        />
       )}
       {notice && (
         <div className="toast" role="status">

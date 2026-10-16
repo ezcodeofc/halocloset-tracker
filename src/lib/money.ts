@@ -1,12 +1,13 @@
 import type { Snapshot, SaleLine } from './types';
+import { activeInventory } from './inventory';
 export const MAX_PENCE = 100_000_000;
-export function pence(value: string): number {
+export function pence(value: string, maximum = MAX_PENCE): number {
   if (!/^\d{1,7}(\.\d{1,2})?$/.test(value.trim()))
     throw new Error('Enter a positive GBP amount with up to two decimal places.');
   const [whole, fraction = ''] = value.trim().split('.');
   const result = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-  if (!Number.isSafeInteger(result) || result > MAX_PENCE)
-    throw new Error('Amount exceeds £1,000,000.');
+  if (!Number.isSafeInteger(result) || result > maximum)
+    throw new Error(`Amount exceeds ${gbp(maximum)}.`);
   return result;
 }
 export function allocate(total: number, count: number): number[] {
@@ -67,6 +68,7 @@ export function reportMonths(start: string, end: string) {
   });
 }
 export function totals(data: Snapshot, start = '0000-01-01', end = '9999-12-31') {
+  data = activeInventory(data);
   const sales = data.sales.filter((s) => inRange(s.sold_on, start, end));
   const allLines = data.lines.filter((l) => sales.some((s) => s.id === l.sale_id));
   const reversals = data.lines.filter((l) =>
@@ -91,7 +93,7 @@ export function totals(data: Snapshot, start = '0000-01-01', end = '9999-12-31')
       ),
     )
     .reduce((a, l) => a + l.gross_pence, 0);
-  const stock = data.items.filter((i) => i.status !== 'sold');
+  const stock = data.items.filter((i) => !['sold', 'archived'].includes(i.status));
   const available = stock.filter((i) => ['in_stock', 'listed', 'returned'].includes(i.status));
   return {
     gross: allLines.reduce((a, l) => a + l.gross_pence, 0),
@@ -102,6 +104,9 @@ export function totals(data: Snapshot, start = '0000-01-01', end = '9999-12-31')
     sold: allLines.length - reversals.length,
     available: available.length,
     stockCost: stock.reduce((a, i) => a + i.cost_pence, 0),
+    archivedCost: data.items
+      .filter((i) => i.status === 'archived')
+      .reduce((a, i) => a + i.cost_pence, 0),
     purchaseSpending,
     sellingCosts: allLines.reduce((a, l) => a + costs(l), 0),
     costOfSales:
