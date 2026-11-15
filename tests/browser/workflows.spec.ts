@@ -143,6 +143,10 @@ for (const appearance of ['light', 'dark'] as const) {
     await expect(page.getByText('Profit £16.16')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Mark Sold', exact: true })).toHaveCount(0);
     await nav.getByRole('button', { name: 'Sales', exact: true }).click();
+    await page
+      .getByRole('group', { name: 'Payout selection filter' })
+      .getByRole('button', { name: 'All', exact: true })
+      .click();
     await page.getByRole('button', { name: 'Return / refund' }).click();
     await dialog.getByLabel('Refund date', { exact: true }).fill('2026-04-09');
     await dialog.getByRole('button', { name: 'Confirm return' }).click();
@@ -187,6 +191,7 @@ for (const appearance of ['light', 'dark'] as const) {
 test('profit is £60 while received cash position is -£30; unpaid sales never count as cash', async ({
   page,
 }, info) => {
+  await page.clock.setFixedTime(new Date('2026-10-15T12:00:00Z'));
   let d = demoCommand(emptyDemo(), 'purchase', {
     title: 'Example bundle',
     purchased_on: '2026-10-01',

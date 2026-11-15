@@ -328,6 +328,41 @@ describe('committed PostgreSQL migration with real RLS, local auth/storage fixtu
       (await db.query('select * from public.audit_events where record_id=$1', [sale])).rows,
     ).toHaveLength(2);
   });
+  it('rejects duplicate payouts and payouts on reversed sales without changing records or audits', async () => {
+    await identity(userA);
+    const lot = await purchase(wA, 2),
+      rows = await items(lot),
+      paid = await sell(rows[0].id),
+      cancelled = await sell(rows[1].id);
+    await rpc('record_payout', [wA, paid, '2026-04-08']);
+    await rpc('reverse_sale', [wA, cancelled, '2026-04-08', 'cancelled']);
+    const evidence = async () => ({
+      sales: (
+        await db.query('select * from public.sales where id in ($1,$2) order by id', [
+          paid,
+          cancelled,
+        ])
+      ).rows,
+      audits: (
+        await db.query('select * from public.audit_events where record_id in ($1,$2) order by id', [
+          paid,
+          cancelled,
+        ])
+      ).rows,
+    });
+    const before = await evidence();
+    for (const id of [paid, cancelled])
+      await expect(rpc('record_payout', [wA, id, '2026-04-10'])).rejects.toThrow(
+        'Sale unavailable or payout already recorded',
+      );
+    expect(await evidence()).toEqual(before);
+    await rpc('reverse_sale', [wA, paid, '2026-04-09', 'refunded']);
+    const refunded = await evidence();
+    await expect(rpc('record_payout', [wA, paid, '2026-04-10'])).rejects.toThrow(
+      'Sale unavailable or payout already recorded',
+    );
+    expect(await evidence()).toEqual(refunded);
+  });
   it('rejects invalid payout and reversal dates at the database', async () => {
     await identity(userA);
     const lot = await purchase(wA, 1),

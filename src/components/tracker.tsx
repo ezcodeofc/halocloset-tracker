@@ -185,6 +185,7 @@ export default function Tracker() {
     [busy, setBusy] = useState(false),
     [email, setEmail] = useState(''),
     [search, setSearch] = useState(''),
+    [payoutFilter, setPayoutFilter] = useState<'awaiting' | 'all'>('awaiting'),
     [year, setYear] = useState(Number(today().slice(0, 4))),
     [start, setStart] = useState(`${today().slice(0, 4)}-01-01`),
     [end, setEnd] = useState(today().slice(0, 4) + '-12-31'),
@@ -208,6 +209,7 @@ export default function Tracker() {
     setQuick(null);
     setActiveLot(null);
     setSearch('');
+    setPayoutFilter('awaiting');
     setPasswordDestination(false);
     setTab('overview');
     setMode('auth');
@@ -378,7 +380,10 @@ export default function Tracker() {
             createdId ? l.sale_id === createdId : !data.lines.some((old) => old.id === l.id),
           )
         : undefined;
-    if (newLine) setTab('sales');
+    if (newLine) {
+      setTab('sales');
+      setPayoutFilter('awaiting');
+    }
     setNotice(
       newLine
         ? `Sale saved · ${gbp(profit(newLine))} profit on this item.`
@@ -465,6 +470,7 @@ export default function Tracker() {
   }
   function go(t: Tab) {
     setTab(t);
+    if (t === 'sales') setPayoutFilter('awaiting');
     setSearch('');
     setActiveLot(null);
   }
@@ -622,6 +628,20 @@ export default function Tracker() {
   const recent = [...data.sales].sort(
     (a, b) => b.sold_on.localeCompare(a.sold_on) || b.created_at.localeCompare(a.created_at),
   );
+  // Match record_payout eligibility; cancelled sales also have no payout date.
+  const payoutSales =
+    payoutFilter === 'all'
+      ? recent
+      : recent.filter((sale) => sale.state === 'completed' && sale.payout_on === null);
+  const visibleSales = payoutSales.filter((s) => {
+    if (tab !== 'sales') return false;
+    if (!search) return true;
+    const names = data.lines
+      .filter((l) => l.sale_id === s.id)
+      .map((l) => data.items.find((i) => i.id === l.item_id)?.title)
+      .join(' ');
+    return `${names} ${s.channel} ${s.reference}`.toLowerCase().includes(search.toLowerCase());
+  });
   const report = totals(data, start, end);
   const purchaseCards = data.lots.filter((l) =>
     l.title.toLowerCase().includes(search.toLowerCase()),
@@ -1123,7 +1143,32 @@ export default function Tracker() {
                   Choose an item to sell <ArrowRight size={15} />
                 </button>
               </div>
-              <section className="panel sales-panel">
+              <div className="payout-filter">
+                <div className="segment" role="group" aria-label="Payout selection filter">
+                  <button
+                    type="button"
+                    aria-pressed={payoutFilter === 'awaiting'}
+                    aria-controls="payout-selection"
+                    className={payoutFilter === 'awaiting' ? 'selected' : ''}
+                    onClick={() => setPayoutFilter('awaiting')}
+                  >
+                    Awaiting payout
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={payoutFilter === 'all'}
+                    aria-controls="payout-selection"
+                    className={payoutFilter === 'all' ? 'selected' : ''}
+                    onClick={() => setPayoutFilter('all')}
+                  >
+                    All
+                  </button>
+                </div>
+                <span role="status" className="muted">
+                  {visibleSales.length} {visibleSales.length === 1 ? 'sale' : 'sales'} shown
+                </span>
+              </div>
+              <section className="panel sales-panel" id="payout-selection" aria-label="Sales">
                 {!recent.length ? (
                   <Empty
                     title="A fresh start for your sales"
@@ -1131,79 +1176,79 @@ export default function Tracker() {
                     action={() => go('inventory')}
                     label="Open Stock"
                   />
+                ) : !payoutSales.length && payoutFilter === 'awaiting' ? (
+                  <Empty
+                    title="No sales awaiting payout"
+                    description="Every eligible sale has its payout recorded. Choose All to view your sales history."
+                  />
+                ) : !visibleSales.length ? (
+                  <Empty
+                    title="No matching sales"
+                    description="Try a different search or choose All to search your sales history."
+                  />
                 ) : (
-                  recent
-                    .filter((s) => {
-                      const names = data.lines
-                        .filter((l) => l.sale_id === s.id)
-                        .map((l) => data.items.find((i) => i.id === l.item_id)?.title)
-                        .join(' ');
-                      return `${names} ${s.channel} ${s.reference}`
-                        .toLowerCase()
-                        .includes(search.toLowerCase());
-                    })
-                    .map((s) => {
-                      const lines = data.lines.filter((l) => l.sale_id === s.id),
-                        item = data.items.find((i) => i.id === lines[0].item_id)!;
-                      return (
-                        <article className="sale-row" key={s.id}>
-                          <ItemPhoto item={item} demo={demo} />
-                          <div className="sale-info">
-                            <button
-                              className="item-title"
-                              onClick={() => openForm({ kind: 'edit', item })}
-                            >
-                              {itemName(
-                                item,
-                                data.lots.find((l) => l.id === item.lot_id),
-                              )}
-                            </button>
-                            <small>
-                              {s.channel} · {s.sold_on} · {s.reference || 'No order reference'}
-                            </small>
-                            <span className="tag">
-                              {s.state === 'completed'
-                                ? s.payout_on
-                                  ? `Payout ${s.payout_on}`
-                                  : 'Awaiting payout'
-                                : `${labelStatus(s.state)} · ${s.reversed_on}`}
-                            </span>
-                          </div>
-                          <div className="sale-value">
-                            <strong>{gbp(lines.reduce((a, l) => a + l.gross_pence, 0))}</strong>
-                            <small
-                              className={
-                                lines.reduce((a, l) => a + profit(l), 0) >= 0
-                                  ? 'positive'
-                                  : 'negative'
-                              }
-                            >
-                              {s.state === 'completed'
-                                ? `${gbp(lines.reduce((a, l) => a + profit(l), 0))} item profit`
-                                : `${gbp(-lines.reduce((a, l) => a + costs(l), 0))} retained costs`}
-                            </small>
-                          </div>
-                          {s.state === 'completed' && (
-                            <div className="sale-actions">
-                              {!s.payout_on && (
-                                <button
-                                  className="secondary"
-                                  onClick={() => openForm({ kind: 'payout', sale: s })}
-                                >
-                                  Record payout
-                                </button>
-                              )}
+                  visibleSales.map((s) => {
+                    const lines = data.lines.filter((l) => l.sale_id === s.id),
+                      item = data.items.find((i) => i.id === lines[0].item_id)!;
+                    return (
+                      <article className="sale-row" key={s.id}>
+                        <ItemPhoto item={item} demo={demo} />
+                        <div className="sale-info">
+                          <button
+                            className="item-title"
+                            onClick={() => openForm({ kind: 'edit', item })}
+                          >
+                            {itemName(
+                              item,
+                              data.lots.find((l) => l.id === item.lot_id),
+                            )}
+                          </button>
+                          <small>
+                            {s.channel} · {s.sold_on} · {s.reference || 'No order reference'}
+                          </small>
+                          <span className="tag">
+                            {s.state === 'completed'
+                              ? s.payout_on
+                                ? `Payout ${s.payout_on}`
+                                : 'Awaiting payout'
+                              : `${labelStatus(s.state)} · ${s.reversed_on}`}
+                          </span>
+                        </div>
+                        <div className="sale-value">
+                          <strong>{gbp(lines.reduce((a, l) => a + l.gross_pence, 0))}</strong>
+                          <small
+                            className={
+                              lines.reduce((a, l) => a + profit(l), 0) >= 0
+                                ? 'positive'
+                                : 'negative'
+                            }
+                          >
+                            {s.state === 'completed'
+                              ? `${gbp(lines.reduce((a, l) => a + profit(l), 0))} item profit`
+                              : `${gbp(-lines.reduce((a, l) => a + costs(l), 0))} retained costs`}
+                          </small>
+                        </div>
+                        {s.state === 'completed' && (
+                          <div className="sale-actions">
+                            {!s.payout_on && (
                               <button
-                                className="text-link"
-                                onClick={() => openForm({ kind: 'reverse', sale: s })}
+                                className="secondary"
+                                onClick={() => openForm({ kind: 'payout', sale: s })}
                               >
-                                {s.payout_on ? 'Return / refund' : 'Cancel sale'}
+                                Record payout
                               </button>
-                            </div>
-                          )}
-                        </article>
-                      );
-                    })
+                            )}
+                            <button
+                              className="text-link"
+                              onClick={() => openForm({ kind: 'reverse', sale: s })}
+                            >
+                              {s.payout_on ? 'Return / refund' : 'Cancel sale'}
+                            </button>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })
                 )}
               </section>
             </>
