@@ -1,17 +1,82 @@
 # HaloCloset Tracker
 
-A private tool for tracking clothing inventory, sales, payouts and expenses.
+A private Next.js application for tracking clothing inventory, sales, payouts and expenses. The initial GitHub baseline includes the Edit sale release and its database migration. See [Production baseline](docs/production-baseline.md) for source provenance.
 
-## Local development
+## Set up a new computer
 
-Use Node.js 22.12 or later. Run `npm ci` and `npm run dev`, then open the local demo.
-Use `.env.example` for a separate development Supabase project.
+Install Git and Node.js 24 with npm 11. The migration was verified with Node.js 24.14.0 and npm 11.9.0. Install Microsoft Edge for the default Playwright projects. On Windows, use `npm.cmd` and `npx.cmd` if PowerShell blocks npm's script shims.
 
-Migrations for a fresh development database, in order:
+Sign in to GitHub using Git Credential Manager, GitHub CLI or an SSH key registered on that computer. Clone from GitHub into a new folder.
 
-- `supabase/migrations/202610130001_tracker.sql`
-- `supabase/migrations/202610150001_inventory_corrections.sql`
-- `supabase/migrations/20261202192100_sale_price_correction.sql`
+```sh
+git clone https://github.com/ezcodeofc/halocloset-tracker.git
+cd halocloset-tracker
+npm ci
+npm run dev
+```
 
-Run `npm test`, `npm run typecheck`, `npm run format:check` and `npm run build` to verify changes.
-Use synthetic data in development and testing. Production migrations and deployments have a separate release process.
+Open `http://localhost:3000` and choose **Explore the local demo** to work with browser-local data. Demo development works without a Supabase account or `.env.local`.
+
+### Optional development Supabase project
+
+Copy `.env.example` to `.env.local` with `cp .env.example .env.local` on macOS or Linux, or `Copy-Item .env.example .env.local` in PowerShell. Enter the URL and publishable key from a dedicated development Supabase project. Obtain credentials directly from its dashboard on the new device, or retrieve them from your password manager. Keep administrative credentials, service-role keys and database passwords in the password manager. The browser receives `NEXT_PUBLIC_` values and the app only needs the publishable client key.
+
+For an empty, isolated development project, prepare its schema from the checked-in SQL in filename order. Use synthetic data and test accounts. Set the development Auth site URL and callback allowlist to match your local address, including `http://localhost:3000/auth/callback` at the default port.
+
+1. `supabase/migrations/202610130001_tracker.sql`
+2. `supabase/migrations/202610150001_inventory_corrections.sql`
+3. `supabase/migrations/20261202192100_sale_price_correction.sql`
+
+Keep `.env.local` and any local Supabase or Vercel state on the computer. Use GitHub to transfer source and the placeholder-only `.env.example`.
+
+## Validate a change
+
+From the repository root, with production credentials absent from your shell and local environment files, run these checks.
+
+```sh
+npm run typecheck
+npm run format:check
+npm test
+npm run build
+```
+
+`npm test` runs Vitest, including an in-memory PostgreSQL suite that exercises the checked-in SQL with fixtures. The project uses TypeScript and Prettier checks and has no separate lint script.
+
+For the full browser suite, start from a clean test shell and stop any server on port 3000. Use the settings below so the auth specs can intercept fake Supabase requests and the demo specs can use synthetic browser-local records.
+
+```sh
+NEXT_PUBLIC_SUPABASE_URL=https://supabase.example.invalid \
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=fixture-publishable-key \
+  NEXT_PUBLIC_ENABLE_DEMO=true npm run test:browser
+```
+
+```powershell
+$env:NEXT_PUBLIC_SUPABASE_URL = 'https://supabase.example.invalid'
+$env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'fixture-publishable-key'
+$env:NEXT_PUBLIC_ENABLE_DEMO = 'true'
+npm.cmd run test:browser
+```
+
+Clear any overrides for `PLAYWRIGHT_BASE_URL` and `PLAYWRIGHT_PRODUCTION` to use a fresh local dev server. Close the test shell when finished. The default projects cover Edge at two mobile widths and one desktop width. For optional WebKit coverage, install it with `npx playwright install webkit`, set `PLAYWRIGHT_WEBKIT=1`, and run `npm run test:browser -- --project=webkit-mobile`.
+
+For multi-session sale-price tests, initialise a disposable PostgreSQL 17 or 18 cluster and create an empty `sale_price_concurrency_test` database owned by `postgres`. Bind the cluster to loopback on port `55492`, make `psql` available on `PATH`, and run `node scripts/test-sale-price-concurrency.mjs`. Set `SALE_PRICE_TEST_DB_PORT` or `SALE_PRICE_TEST_PSQL` if you choose a different local port or executable. The harness loads the schema and synthetic fixtures into the disposable database. Stop and discard that cluster after testing.
+
+## Work across devices
+
+```sh
+git switch main
+git pull --ff-only
+git switch -c your-change
+# After editing, review the changes and stage each intended file.
+git status --short
+git add path/to/changed-file
+git diff --cached
+git commit -m "Describe the change"
+git push -u origin your-change
+```
+
+Open a pull request into `main`. Review the complete diff and test results before merging. Check for environment files, real records or media, generated output and deployment settings. Use a secret scanner such as `gitleaks git . --redact` when reviewing history to publish. Authenticate on each computer separately, fetch branches from GitHub, and continue work from the same remote branch. Keep the original working repository and backup history outside the GitHub clone.
+
+## Prepare an explicitly approved production release
+
+Keep the Vercel project disconnected from Git and deploy manually after explicit approval. A merge updates the canonical source. For a release, record the exact reviewed commit and intended Vercel and Supabase targets. Run the validation suite, review any schema and compatibility changes in isolation, and agree on verification and rollback before requesting approval. Include any database migration and promotion in that approval. After an approved release, record the deployed version and run the agreed smoke checks.
