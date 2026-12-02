@@ -148,6 +148,21 @@ export function demoCommand(snapshot: Snapshot, action: string, payload: unknown
       item.status = 'sold';
       break;
     }
+    case 'sale_price': {
+      const p = cmd.payload;
+      const sale = next.sales.find((s) => s.id === p.sale_id && s.workspace_id === w);
+      if (!sale || sale.state !== 'completed' || sale.payout_on !== null)
+        throw new Error('Only completed sales awaiting payout can be edited.');
+      const lines = next.lines.filter((l) => l.sale_id === sale.id && l.workspace_id === w);
+      if (lines.length !== 1) throw new Error('Sale price editing requires a single item.');
+      const line = lines[0];
+      if (p.expected_gross_pence !== line.gross_pence)
+        throw new Error('This sale price has changed. Refresh the sales list and try again.');
+      if (p.gross_pence < line.fees_pence)
+        throw new Error('The selling price cannot be lower than the marketplace fees.');
+      line.gross_pence = p.gross_pence;
+      break;
+    }
     case 'allocate': {
       const p = cmd.payload,
         lot = next.lots.find((l) => l.id === p.lot_id),

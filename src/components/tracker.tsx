@@ -1231,12 +1231,25 @@ export default function Tracker() {
                         {s.state === 'completed' && (
                           <div className="sale-actions">
                             {!s.payout_on && (
-                              <button
-                                className="secondary"
-                                onClick={() => openForm({ kind: 'payout', sale: s })}
-                              >
-                                Record payout
-                              </button>
+                              <>
+                                <button
+                                  className="secondary"
+                                  onClick={() => openForm({ kind: 'payout', sale: s })}
+                                >
+                                  Record payout
+                                </button>
+                                {lines.length === 1 && (
+                                  <button
+                                    className="secondary"
+                                    onClick={(event) => {
+                                      event.currentTarget.focus({ preventScroll: true });
+                                      openForm({ kind: 'salePrice', item, line: lines[0] });
+                                    }}
+                                  >
+                                    Edit sale
+                                  </button>
+                                )}
+                              </>
                             )}
                             <button
                               className="text-link"

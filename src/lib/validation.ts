@@ -80,6 +80,15 @@ export const commandSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('item'), workspace_id: z.uuid(), payload: itemSchema }),
   z.object({ action: z.literal('sale'), workspace_id: z.uuid(), payload: saleSchema }),
   z.object({
+    action: z.literal('sale_price'),
+    workspace_id: z.uuid(),
+    payload: z.object({
+      sale_id: z.uuid(),
+      expected_gross_pence: amount,
+      gross_pence: amount,
+    }),
+  }),
+  z.object({
     action: z.literal('purchase_price'),
     workspace_id: z.uuid(),
     payload: z.object({ item_id: z.uuid(), purchase_pence: amount }),

@@ -1,6 +1,8 @@
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import { beforeAll, afterAll, describe, it, expect } from 'vitest';
+import { profit, totals } from '../src/lib/money';
+import type { Sale, SaleLine, Snapshot } from '../src/lib/types';
 let db: PGlite;
 const userA = '00000000-0000-4000-8000-000000000001',
   userB = '00000000-0000-4000-8000-000000000002',
@@ -89,12 +91,178 @@ beforeAll(async () => {
   upgradeBefore = await financialRows();
   await db.exec('reset role');
   await db.exec(readFileSync('supabase/migrations/202610150001_inventory_corrections.sql', 'utf8'));
+  await db.exec(
+    readFileSync('supabase/migrations/20261202192100_sale_price_correction.sql', 'utf8'),
+  );
   await identity(userA);
   upgradeAfter = await financialRows();
 });
 afterAll(async () => {
   await db?.close();
 });
+
+describe('sale price corrections', () => {
+  async function fixture(fees = 0, gross = 2000) {
+    await identity(userA);
+    const lot = await rpc('create_purchase', [
+      wA,
+      JSON.stringify({
+        title: 'Synthetic trousers',
+        purchased_on: '2026-12-01',
+        purchase_pence: 614,
+        additional_pence: 0,
+        count: 1,
+      }),
+    ]);
+    const [item] = await items(lot);
+    const saleId = await rpc('record_sale', [
+      wA,
+      JSON.stringify({
+        item_id: item.id,
+        gross_pence: gross,
+        shipping_pence: 0,
+        fees_pence: fees,
+        packaging_pence: 0,
+        other_pence: 0,
+        channel: 'Vinted',
+        sold_on: '2026-12-02',
+      }),
+    ]);
+    const sale = async () =>
+      (
+        await db.query<{ row: Sale }>('select to_jsonb(s) as row from public.sales s where id=$1', [
+          saleId,
+        ])
+      ).rows[0].row;
+    const line = async () =>
+      (
+        await db.query<{ row: SaleLine }>(
+          'select to_jsonb(l) as row from public.sale_lines l where sale_id=$1',
+          [saleId],
+        )
+      ).rows[0].row;
+    const audit = async () =>
+      (
+        await db.query(
+          `select workspace_id, actor_id, before_data, after_data from public.audit_events
+         where table_name='sale_lines' and operation='UPDATE' and record_id=$1 order by id`,
+          [(await line()).id],
+        )
+      ).rows;
+    const correct = (amount: unknown, expected: unknown = gross, workspace = wA) =>
+      rpc('correct_sale_price', [workspace, saleId, expected, amount]);
+    return { lot, item, saleId, sale, line, audit, correct };
+  }
+
+  it('updates the original line, recalculates reports and records old and new prices once', async () => {
+    const f = await fixture();
+    const originalSale = await f.sale();
+    const originalLine = await f.line();
+    const activeSale = () =>
+      db.query('select * from public.active_sales where sale_id=$1', [f.saleId]);
+    const originalLink = (await activeSale()).rows;
+    const report = (line: SaleLine) =>
+      totals(
+        {
+          workspace: { id: wA, name: 'Business A', role: 'owner' },
+          lots: [],
+          items: [],
+          sales: [originalSale],
+          lines: [line],
+          expenses: [],
+          members: [],
+        } satisfies Snapshot,
+        '2026-12-01',
+        '2026-12-31',
+      );
+    expect(report(originalLine)).toMatchObject({
+      gross: 2000,
+      profit: 1386,
+      unpaid: 2000,
+      receipts: 0,
+    });
+    await f.correct(2400);
+    const updatedLine = await f.line();
+    expect(await f.sale()).toEqual(originalSale);
+    expect(updatedLine).toEqual({ ...originalLine, gross_pence: 2400 });
+    expect(updatedLine.cost_pence).toBe(614);
+    expect(profit(updatedLine)).toBe(1786);
+    expect((await activeSale()).rows).toEqual(originalLink);
+    expect(await items(f.lot)).toEqual([{ ...f.item, status: 'sold' }]);
+    expect(report(updatedLine)).toMatchObject({
+      gross: 2400,
+      profit: 1786,
+      unpaid: 2400,
+      receipts: 0,
+    });
+    expect(report(updatedLine).cash).toBe(report(originalLine).cash);
+    await f.correct(2400, 2400);
+    await expect(f.correct(2500)).rejects.toThrow('This sale price has changed');
+    expect(await f.audit()).toEqual([
+      { workspace_id: wA, actor_id: userA, before_data: originalLine, after_data: updatedLine },
+    ]);
+  });
+
+  it('corrects to and from zero and preserves marketplace fees', async () => {
+    const f = await fixture(0, 0);
+    await f.correct(1);
+    await f.correct(0, 1);
+    expect((await f.line()).gross_pence).toBe(0);
+    expect(await f.audit()).toHaveLength(2);
+    const feeSale = await fixture(199);
+    await expect(feeSale.correct(198)).rejects.toThrow('cannot be lower than the marketplace fees');
+    await feeSale.correct(199);
+    expect(await feeSale.line()).toMatchObject({ gross_pence: 199, fees_pence: 199 });
+    expect(await feeSale.audit()).toHaveLength(1);
+  });
+
+  it('rejects invalid and out-of-range amounts without writing an audit event', async () => {
+    const f = await fixture();
+    for (const amount of [-1, 2000.5, 100_000_001, null, 'NaN', 'Infinity', 'bad']) {
+      await expect(f.correct(amount)).rejects.toThrow();
+    }
+    await expect(f.correct(2400, null)).rejects.toThrow('valid selling price');
+    await expect(f.correct(2400, 2000.5)).rejects.toThrow('valid selling price');
+    expect((await f.line()).gross_pence).toBe(2000);
+    expect(await f.audit()).toHaveLength(0);
+  });
+
+  it.each(['paid', 'refunded', 'cancelled'] as const)('blocks editing a %s sale', async (state) => {
+    const f = await fixture();
+    if (state !== 'cancelled') await rpc('record_payout', [wA, f.saleId, '2026-12-02']);
+    if (state !== 'paid') await rpc('reverse_sale', [wA, f.saleId, '2026-12-02', state]);
+    await expect(f.correct(2400)).rejects.toThrow(
+      'Only completed sales awaiting payout can be edited',
+    );
+    expect((await f.line()).gross_pence).toBe(2000);
+    expect(await f.audit()).toHaveLength(0);
+  });
+
+  it('enforces workspace membership, row scoping, and read-only financial table grants', async () => {
+    const f = await fixture();
+    const original = await f.line();
+    await expect(
+      db.query('update public.sale_lines set gross_pence=2400 where id=$1', [original.id]),
+    ).rejects.toThrow('permission denied');
+    await identity(userB, 'other@example.com');
+    await expect(f.correct(2400)).rejects.toThrow('Workspace access denied');
+    await expect(f.correct(2400, 2000, wB)).rejects.toThrow(
+      'Only completed sales awaiting payout can be edited',
+    );
+    await expect(
+      db.query('select * from public.sale_lines where id=$1', [original.id]),
+    ).resolves.toMatchObject({ rows: [] });
+    await expect(
+      db.query('select * from public.audit_events where record_id=$1', [original.id]),
+    ).resolves.toMatchObject({ rows: [] });
+    await db.exec("reset role; set role anon; select set_config('request.jwt.claim.sub','',false)");
+    await expect(f.correct(2400)).rejects.toThrow('permission denied');
+    await identity(userA);
+    expect(await f.line()).toEqual(original);
+    expect(await f.audit()).toHaveLength(0);
+  });
+});
+
 describe('committed PostgreSQL migration with real RLS, local auth/storage fixtures', () => {
   it('upgrades existing purchases, refunded sales and audits without rewriting their data', () => {
     expect(upgradeAfter).toEqual(upgradeBefore);

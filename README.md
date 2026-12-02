@@ -11,6 +11,7 @@ Migrations for a fresh development database, in order:
 
 - `supabase/migrations/202610130001_tracker.sql`
 - `supabase/migrations/202610150001_inventory_corrections.sql`
+- `supabase/migrations/20261202192100_sale_price_correction.sql`
 
 Run `npm test`, `npm run typecheck`, `npm run format:check` and `npm run build` to verify changes.
 Use synthetic data in development and testing. Production migrations and deployments have a separate release process.

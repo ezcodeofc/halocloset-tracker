@@ -26,6 +26,18 @@ it.each([
     { p_workspace: workspace, p_item: record, p_purchase_pence: 801 },
   ],
   [
+    'sale_price',
+    { sale_id: record, expected_gross_pence: 2000, gross_pence: 2400 },
+    'correct_sale_price',
+    { p_workspace: workspace, p_sale: record, p_expected_gross_pence: 2000, p_gross_pence: 2400 },
+  ],
+  [
+    'sale_price',
+    { sale_id: record, expected_gross_pence: 2000, gross_pence: 0 },
+    'correct_sale_price',
+    { p_workspace: workspace, p_sale: record, p_expected_gross_pence: 2000, p_gross_pence: 0 },
+  ],
+  [
     'void_purchase',
     { lot_id: record, reason: ' Duplicate ' },
     'void_purchase',
@@ -76,4 +88,23 @@ it('returns database rejection without treating it as a successful correction', 
   const response = await request('void_purchase', { lot_id: record, reason: 'Mistake' });
   expect(response.status).toBe(400);
   expect(await response.json()).toEqual({ error: 'Workspace access denied' });
+});
+
+const salePrice = { sale_id: record, expected_gross_pence: 2000, gross_pence: 2400 };
+
+it.each([-1, 2400.5, 100_000_001, '2400', null, undefined])(
+  'rejects invalid selling price %s before authentication or RPC',
+  async (gross_pence) => {
+    expect((await request('sale_price', { ...salePrice, gross_pence })).status).toBe(400);
+    expect(client.auth.getUser).not.toHaveBeenCalled();
+    expect(client.rpc).not.toHaveBeenCalled();
+  },
+);
+
+it('requires same-origin authentication for sale price corrections', async () => {
+  expect((await request('sale_price', salePrice, 'https://other.example.com')).status).toBe(403);
+  expect(client.auth.getUser).not.toHaveBeenCalled();
+  client.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
+  expect((await request('sale_price', salePrice)).status).toBe(401);
+  expect(client.rpc).not.toHaveBeenCalled();
 });

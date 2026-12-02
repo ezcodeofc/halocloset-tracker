@@ -51,6 +51,14 @@ export async function POST(request: NextRequest) {
       case 'sale':
         result = await db.rpc('record_sale', { p_workspace: workspace, p_data: payload });
         break;
+      case 'sale_price':
+        result = await db.rpc('correct_sale_price', {
+          p_workspace: workspace,
+          p_sale: payload.sale_id,
+          p_expected_gross_pence: payload.expected_gross_pence,
+          p_gross_pence: payload.gross_pence,
+        });
+        break;
       case 'expense':
         result = await db.rpc('record_expense', { p_workspace: workspace, p_data: payload });
         break;

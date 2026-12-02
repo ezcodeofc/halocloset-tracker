@@ -1,9 +1,9 @@
 'use client';
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { Camera, Upload, Check } from 'lucide-react';
-import type { Item, Lot, Sale, Snapshot } from '@/lib/types';
+import type { Item, Lot, Sale, SaleLine, Snapshot } from '@/lib/types';
 import { statuses, channels } from '@/lib/types';
-import { allocate, pence, gbp } from '@/lib/money';
+import { allocate, pence, gbp, profit } from '@/lib/money';
 import { upload } from '@/lib/data';
 import { saveDemoFile } from '@/lib/demo-files';
 import Modal from './modal';
@@ -11,6 +11,7 @@ import { itemName } from './simple-ui';
 export type FormKind =
   | { kind: 'single' | 'bundle' | 'expense' | 'invite' }
   | { kind: 'edit' | 'sale' | 'price' | 'archive'; item: Item }
+  | { kind: 'salePrice'; item: Item; line: SaleLine }
   | { kind: 'allocation' | 'remove'; lot: Lot }
   | { kind: 'payout' | 'reverse'; sale: Sale };
 export const today = () =>
@@ -202,7 +203,11 @@ export default function RecordForm({
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [preview, setPreview] = useState(
-      form.kind === 'bundle' ? 'Enter a cost to see the split.' : '',
+      form.kind === 'salePrice'
+        ? salePricePreview(form.line)
+        : form.kind === 'bundle'
+          ? 'Enter a cost to see the split.'
+          : '',
     ),
     [lastPlatform, setLastPlatform] = useState('Vinted');
   const platformKey = 'halo-platform-' + (demo ? 'demo-' : 'live-') + data.workspace.id;
@@ -217,6 +222,7 @@ export default function RecordForm({
     bundle: 'Add Bundle',
     edit: 'Edit item',
     sale: 'Mark Sold',
+    salePrice: 'Edit sale',
     expense: 'Record a business expense',
     allocation: 'Adjust cost allocations',
     payout: 'Record a payout',
@@ -238,6 +244,12 @@ export default function RecordForm({
   );
   const get = (f: FormData, n: string) => String(f.get(n) ?? '').trim();
   const money = (f: FormData, n: string, max?: number) => pence(get(f, n) || '0', max);
+  function correctedPrice(f: FormData, line: SaleLine) {
+    const price = pence(get(f, 'gross_pence'));
+    if (price < line.fees_pence)
+      throw new Error('The selling price cannot be lower than the marketplace fees.');
+    return price;
+  }
   async function file(f: FormData, n: string, existing: string | null = null) {
     let value = f.get(n);
     if (!(value instanceof File) || !value.size) value = f.get(`camera_${n}`);
@@ -340,6 +352,13 @@ export default function RecordForm({
             localStorage.setItem(platformKey, get(f, 'channel'));
           } catch {}
           break;
+        case 'salePrice':
+          await save('sale_price', {
+            sale_id: form.line.sale_id,
+            expected_gross_pence: form.line.gross_pence,
+            gross_pence: correctedPrice(f, form.line),
+          });
+          break;
         case 'expense':
           await save('expense', {
             title: get(f, 'title'),
@@ -379,6 +398,14 @@ export default function RecordForm({
   }
   function update(e: FormEvent<HTMLFormElement>) {
     const f = new FormData(e.currentTarget);
+    if (form.kind === 'salePrice') {
+      try {
+        setPreview(salePricePreview({ ...form.line, gross_pence: correctedPrice(f, form.line) }));
+      } catch (err) {
+        setPreview(err instanceof Error ? err.message : 'Check the selling price.');
+      }
+      return;
+    }
     try {
       if (form.kind === 'bundle') {
         const a = allocate(
@@ -728,6 +755,20 @@ export default function RecordForm({
             </p>
           </>
         )}
+        {form.kind === 'salePrice' && (
+          <>
+            <p className="selling-item">
+              <strong>{itemName(form.item, lot)}</strong>
+              <span>Purchase cost {gbp(form.line.cost_pence)}</span>
+            </p>
+            <MoneyField
+              name="gross_pence"
+              label="Selling price"
+              value={form.line.gross_pence}
+              required
+            />
+          </>
+        )}
         {form.kind === 'price' && (
           <>
             <p className="form-note">
@@ -914,7 +955,7 @@ export default function RecordForm({
                           ? 'Save Item'
                           : form.kind === 'bundle'
                             ? 'Save Bundle'
-                            : form.kind === 'edit'
+                            : form.kind === 'edit' || form.kind === 'salePrice'
                               ? 'Save changes'
                               : 'Save record'}
             {!busy && <Check size={16} />}
@@ -923,4 +964,8 @@ export default function RecordForm({
       </form>
     </Modal>
   );
+}
+
+function salePricePreview(line: SaleLine) {
+  return `Updated item profit ${gbp(profit(line))}`;
 }
