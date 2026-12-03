@@ -1,45 +1,83 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Camera } from 'lucide-react';
-import { browserClient } from '@/lib/supabase/client';
 import { readDemoFile } from '@/lib/demo-files';
+import type { PhotoUrls } from '@/lib/photo-urls';
 import type { Snapshot, Item } from '@/lib/types';
 import { totals, gbp } from '@/lib/money';
+export const PhotoUrlContext = createContext<PhotoUrls | null>(null);
+
 export function ItemPhoto({ item, demo }: { item: Item; demo: boolean }) {
-  const [url, setUrl] = useState('');
+  const urls = useContext(PhotoUrlContext);
+  const holder = useRef<HTMLDivElement>(null);
+  const [nearViewport, setNearViewport] = useState(false);
+  const [photo, setPhoto] = useState<{
+    path: string;
+    scope: PhotoUrls | null;
+    demo: boolean;
+    url: string;
+  } | null>(null);
+  const path = item.photo_path;
+  const url =
+    photo && photo.path === path && photo.scope === urls && photo.demo === demo ? photo.url : '';
+
   useEffect(() => {
+    if (!path || nearViewport || !holder.current) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setNearViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setNearViewport(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '160px 0px' },
+    );
+    observer.observe(holder.current);
+    return () => observer.disconnect();
+  }, [path, nearViewport]);
+
+  useEffect(() => {
+    if (!path || !nearViewport) return;
     let active = true,
       blobUrl = '';
-    setUrl('');
-    if (!item.photo_path) return;
     if (demo) {
-      readDemoFile(item.photo_path)
+      readDemoFile(path)
         .then((blob) => {
           if (active && blob) {
             blobUrl = URL.createObjectURL(blob);
-            setUrl(blobUrl);
+            setPhoto({ path, scope: urls, demo, url: blobUrl });
           }
         })
         .catch(() => {});
     } else {
-      browserClient()
-        .storage.from('tracker-private')
-        .createSignedUrl(item.photo_path, 600)
-        .then(({ data }) => {
-          if (active && data) setUrl(data.signedUrl);
-        });
+      void urls?.get(path).then((signedUrl) => {
+        if (active && signedUrl) setPhoto({ path, scope: urls, demo, url: signedUrl });
+      });
     }
     return () => {
       active = false;
       if (blobUrl) URL.revokeObjectURL(blobUrl);
     };
-  }, [item.photo_path, demo]);
+  }, [path, demo, urls, nearViewport]);
   return (
     <div
+      ref={holder}
       className={`item-photo tone-${item.category === 'Bottoms' ? 1 : item.category === 'Outerwear' ? 2 : 3}`}
     >
       {url ? (
-        <img src={url} alt={item.title} loading="lazy" onError={() => setUrl('')} />
+        <img
+          src={url}
+          alt={item.title}
+          loading="lazy"
+          onError={() => {
+            if (path) urls?.forget(path, url);
+            setPhoto((current) => (current?.url === url ? null : current));
+          }}
+        />
       ) : (
         <>
           <Camera size={25} strokeWidth={1} />
