@@ -72,7 +72,7 @@ test('a £20 general expense reconciles across Expenses, Home, Reports and the d
   const more = main.getByRole('button', { name: 'More', exact: true });
   const expenses = main.getByRole('button', { name: /^Expenses/ });
   const allExpenses = page.getByRole('region', { name: 'Recorded business expenses' });
-  const summary = page.getByRole('region', { name: 'Report summary' });
+  const summary = page.getByRole('region', { name: 'Period summary' });
   const cash = page.getByRole('region', { name: 'Stock and cash' });
   const assertHome = async (overall: string, outlay: string, cashPosition: string) => {
     await expect(profit(page)).toContainText(overall);
@@ -123,10 +123,11 @@ test('a £20 general expense reconciles across Expenses, Home, Reports and the d
   await main.getByRole('button', { name: 'Dates & exports' }).click();
   await expect(summary).toContainText('£55.00');
   await expect(summary).toContainText('£885.00');
-  await expect(summary).toContainText('£825.00');
-  await expect(
-    main.locator('.reconcile-row').filter({ hasText: 'Net cash movement' }),
-  ).toContainText('-£275.00');
+  await main.locator('summary').filter({ hasText: 'Cash reconciliation' }).click();
+  const reconciliation = main.locator('details').filter({ hasText: 'Cash reconciliation' });
+  await expect(reconciliation.getByText('−£825.00', { exact: true })).toBeVisible();
+  await expect(reconciliation.getByText('−£275.00', { exact: true }).first()).toBeVisible();
+  await page.getByLabel('Report period').selectOption('custom');
   await page.getByLabel('Report start').fill('2026-12-01');
   await page.getByLabel('Report end').fill('2026-12-01');
   const pending = page.waitForEvent('download');
@@ -182,8 +183,7 @@ test('actual Home reconciles the approved example before and after the recorded 
   await expect(stockCash).toContainText('£600.00');
   await page.getByRole('button', { name: /Tax-year reports/ }).click();
   await expect(page.getByRole('combobox', { name: 'Report period' })).toHaveValue('tax:2026');
-  await expect(page.getByLabel('Report start')).toHaveValue('2026-04-06');
-  await expect(page.getByLabel('Report end')).toHaveValue('2027-04-05');
+  await expect(page.getByText('6 Apr 2026 – 5 Apr 2027', { exact: true })).toBeVisible();
   await expect(page.getByText('Illustrative cash basis')).toHaveCount(0);
 });
 

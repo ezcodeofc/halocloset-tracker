@@ -135,14 +135,13 @@ for (const theme of ['light', 'dark']) {
     await expect(payouts).toHaveText(['£24.00', '£0.00', '£24.00', '£0.00', '£24.00']);
     await nav.getByRole('button', { name: 'Sales', exact: true }).click();
     await page.getByRole('button', { name: 'Cash reconciliation in Reports' }).click();
-    const report = page.getByRole('region', { name: 'Report summary' });
-    await expect(report.locator('article').filter({ hasText: 'Gross sales' })).toContainText(
+    const report = page.getByRole('region', { name: 'Period summary' });
+    await expect(report.getByRole('definition')).toHaveText([
       '£24.00',
-    );
-    await expect(
-      report.locator('article').filter({ hasText: 'Profit on sold items' }),
-    ).toContainText('£17.86');
-    await page.locator('summary').filter({ hasText: 'Financial detail & CSV exports' }).click();
+      '£17.86',
+      '£0.00',
+      '£17.86',
+    ]);
     const downloaded = page.waitForEvent('download');
     await page.getByRole('button', { name: /^Sales.*payouts/ }).click();
     const exported = await readFile(await (await downloaded).path(), 'utf8');

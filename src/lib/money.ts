@@ -39,47 +39,66 @@ export function profit(line: SellingCosts & Pick<SaleLine, 'gross_pence' | 'cost
   return line.gross_pence - line.cost_pence - costs(line);
 }
 export function taxYear(startYear: number) {
-  return { start: `${startYear}-04-06`, end: `${startYear + 1}-04-05` };
+  return {
+    start: `${String(startYear).padStart(4, '0')}-04-06`,
+    end: `${String(startYear + 1).padStart(4, '0')}-04-05`,
+  };
 }
 export function taxYearFor(date: string) {
   const year = Number(date.slice(0, 4));
-  return date >= `${year}-04-06` ? year : year - 1;
+  return date.slice(5) >= '04-06' ? year : year - 1;
 }
 export function inRange(date: string | null, start: string, end: string) {
   return !!date && date >= start && date <= end;
 }
+export function isCalendarDay(day: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day.startsWith('0000')) return false;
+  const date = new Date(day);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
+}
+
+export function monthIndex(day: string) {
+  return Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
+}
+
+export function calendarMonth(index: number) {
+  const year = String(Math.floor(index / 12)).padStart(4, '0');
+  const month = (index % 12) + 1;
+  const start = `${year}-${String(month).padStart(2, '0')}-01`;
+  const lastDay = new Date(start);
+  lastDay.setUTCMonth(month, 0);
+  return { start, end: lastDay.toISOString().slice(0, 10) };
+}
+
+const monthLabel = new Intl.DateTimeFormat('en-GB', {
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
 export function reportMonths(start: string, end: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || start > end)
-    return [];
-  const first = Number(start.slice(0, 4)) * 12 + Number(start.slice(5, 7)) - 1,
-    last = Number(end.slice(0, 4)) * 12 + Number(end.slice(5, 7)) - 1;
-  return Array.from({ length: Math.min(1200, last - first + 1) }, (_, i) => {
-    const n = first + i,
-      year = Math.floor(n / 12),
-      month = n % 12;
-    const ms = `${year}-${String(month + 1).padStart(2, '0')}-01`,
-      me = `${year}-${String(month + 1).padStart(2, '0')}-${new Date(Date.UTC(year, month + 1, 0)).getUTCDate()}`;
+  if (!isCalendarDay(start) || !isCalendarDay(end) || start > end) return [];
+  const first = monthIndex(start);
+  return Array.from({ length: monthIndex(end) - first + 1 }, (_, i) => {
+    const { start: firstDay, end: lastDay } = calendarMonth(first + i);
     return {
-      key: ms,
-      label: new Date(Date.UTC(year, month, 1)).toLocaleDateString('en-GB', {
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'UTC',
-      }),
-      start: ms > start ? ms : start,
-      end: me < end ? me : end,
+      key: firstDay,
+      label: monthLabel.format(new Date(firstDay)),
+      start: firstDay > start ? firstDay : start,
+      end: lastDay < end ? lastDay : end,
+      partial: firstDay < start || lastDay > end,
     };
   });
 }
 export function totals(data: Snapshot, start = '0000-01-01', end = '9999-12-31') {
   data = activeInventory(data);
-  const sales = data.sales.filter((s) => inRange(s.sold_on, start, end));
-  const allLines = data.lines.filter((l) => sales.some((s) => s.id === l.sale_id));
-  const reversals = data.lines.filter((l) =>
-    data.sales.some(
-      (s) => s.id === l.sale_id && s.state !== 'completed' && inRange(s.reversed_on, start, end),
-    ),
+  const sales = new Map(data.sales.map((sale) => [sale.id, sale]));
+  const allLines = data.lines.filter((l) =>
+    inRange(sales.get(l.sale_id)?.sold_on ?? null, start, end),
   );
+  const reversals = data.lines.filter((l) => {
+    const sale = sales.get(l.sale_id);
+    return sale && sale.state !== 'completed' && inRange(sale.reversed_on, start, end);
+  });
   const lots = data.lots.filter((l) => inRange(l.purchased_on, start, end));
   const expenses = data.expenses
     .filter((e) => inRange(e.spent_on, start, end))
@@ -88,14 +107,13 @@ export function totals(data: Snapshot, start = '0000-01-01', end = '9999-12-31')
   // Fees are withheld from payouts. Shipping, packaging and other costs are paid on sale date.
   const sellingPaid = allLines.reduce((a, l) => a + costs(l) - l.fees_pence, 0);
   const receipts = data.lines
-    .filter((l) => data.sales.some((s) => s.id === l.sale_id && inRange(s.payout_on, start, end)))
+    .filter((l) => inRange(sales.get(l.sale_id)?.payout_on ?? null, start, end))
     .reduce((a, l) => a + l.gross_pence - l.fees_pence, 0);
   const refunds = data.lines
-    .filter((l) =>
-      data.sales.some(
-        (s) => s.id === l.sale_id && s.state === 'refunded' && inRange(s.reversed_on, start, end),
-      ),
-    )
+    .filter((line) => {
+      const sale = sales.get(line.sale_id);
+      return sale?.state === 'refunded' && inRange(sale.reversed_on, start, end);
+    })
     .reduce((a, l) => a + l.gross_pence, 0);
   const stock = data.items.filter((i) => !['sold', 'archived'].includes(i.status));
   const available = stock.filter((i) => ['in_stock', 'listed', 'returned'].includes(i.status));
@@ -123,9 +141,10 @@ export function totals(data: Snapshot, start = '0000-01-01', end = '9999-12-31')
     recovered: receipts - refunds,
     cash: receipts - refunds - purchaseSpending - sellingPaid - expenses,
     unpaid: data.lines
-      .filter((l) =>
-        data.sales.some((s) => s.id === l.sale_id && s.state === 'completed' && !s.payout_on),
-      )
+      .filter((l) => {
+        const sale = sales.get(l.sale_id);
+        return sale?.state === 'completed' && !sale.payout_on;
+      })
       .reduce((a, l) => a + l.gross_pence - l.fees_pence, 0),
   };
 }

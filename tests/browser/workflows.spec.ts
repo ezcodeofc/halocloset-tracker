@@ -307,12 +307,18 @@ for (const appearance of ['light', 'dark'] as const) {
     await expect(page.getByText('Studio supplies')).toBeVisible();
     await more(page, info, 'Reports');
     await access(page);
-    await page.locator('summary').filter({ hasText: 'Date range & UK tax year' }).click();
     await page.getByRole('combobox', { name: 'Report period' }).selectOption('tax:2026');
-    await expect(page.getByLabel('Report start')).toHaveValue('2026-04-06');
-    await expect(page.getByLabel('Report end')).toHaveValue('2027-04-05');
-    await page.locator('summary').filter({ hasText: 'Financial detail & CSV exports' }).click();
-    await expect(page.getByRole('cell', { name: 'Apr 2027', exact: true })).toBeVisible();
+    await expect(page.getByText('6 Apr 2026 – 5 Apr 2027', { exact: true })).toBeVisible();
+    await page
+      .getByRole('group', { name: 'Monthly figures pages' })
+      .getByRole('combobox')
+      .selectOption('2');
+    await expect(
+      page
+        .getByRole('region', { name: 'Monthly figures' })
+        .locator('summary')
+        .filter({ hasText: 'Apr 2027' }),
+    ).toBeVisible();
     const downloaded = page.waitForEvent('download');
     await page.getByRole('button', { name: /^Sales.*payouts/ }).click();
     expect((await downloaded).suggestedFilename()).toContain('DEMO-sales');
@@ -375,12 +381,9 @@ test('profit is £60 while received cash position is -£30; unpaid sales never c
   ).toHaveText('£80.00');
   await expect(page.getByRole('region', { name: 'Overall profit' })).toContainText('£60.00');
   await page.getByRole('button', { name: /Monthly activity/ }).click();
-  await expect(page.getByText('Sales & sold-item profit', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Report period')).toHaveValue('month');
   await expect(
-    page
-      .locator('.report-stats .stat')
-      .filter({ hasText: 'Profit on sold items' })
-      .locator(':scope > strong'),
+    page.getByRole('region', { name: 'Period summary' }).getByRole('definition').nth(1),
   ).toHaveText('£60.00');
   await nav.getByRole('button', { name: 'Sales', exact: true }).click();
   const summary = page.getByRole('region', { name: 'Workspace sales totals' });

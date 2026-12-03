@@ -102,8 +102,8 @@ test('dark presentation covers all screens, details, empty states and shared for
   await accessible(page);
   await nav(page, info).getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: /^Reports/ }).click();
-  await page.locator('summary').filter({ hasText: 'Monthly chart' }).click();
-  await page.locator('summary').filter({ hasText: 'Financial detail & CSV exports' }).click();
+  await page.getByRole('button', { name: 'Received', exact: true }).click();
+  await page.locator('summary').filter({ hasText: 'Profit reconciliation' }).click();
   await accessible(page);
   await page.screenshot({
     path: `test-results/${info.project.name}-dark-reports.png`,
@@ -364,12 +364,13 @@ test('sales after refunds excludes reversals while profit, actual cash and Repor
   const sales = page.getByRole('region', { name: 'Sales and profit' });
   await expect(sales.getByRole('definition')).toHaveText(['£40.00', '£26.00']);
   await page.getByRole('button', { name: /Monthly activity/ }).click();
-  await page.locator('summary').filter({ hasText: 'Financial detail & CSV exports' }).click();
-  const row = (label: string) =>
-    page.locator('.reconcile-row').filter({ hasText: label }).locator('b');
-  await expect(row('Gross sales dated in the period')).toHaveText('£0.00');
-  await expect(row('Less revenue reversed in the period')).toHaveText('-£80.00');
-  await expect(row('Realised item profit')).toHaveText('-£60.00');
+  const profitDetails = page.locator('details').filter({ hasText: 'Profit reconciliation' });
+  await profitDetails.locator('summary').click();
+  const profitAmount = (label: string) =>
+    profitDetails.getByRole('term').filter({ hasText: label }).locator('+ dd');
+  await expect(profitAmount('Sales before refunds')).toHaveText('£0.00');
+  await expect(profitAmount('Refunds and cancellations')).toHaveText('−£80.00');
+  await expect(profitAmount('Profit on sold items')).toHaveText('−£60.00');
   await nav(page, info).getByRole('button', { name: 'Sales', exact: true }).click();
   await expect(
     page.getByRole('region', { name: 'Workspace sales totals' }).getByRole('definition'),
@@ -379,19 +380,13 @@ test('sales after refunds excludes reversals while profit, actual cash and Repor
   await expect(page.getByRole('region', { name: 'Stock and cash' })).toContainText('£6.00');
   await nav(page, info).getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: /^Reports/ }).click();
-  await page.locator('summary').filter({ hasText: 'Date range & UK tax year' }).click();
   await page.getByRole('combobox', { name: 'Report period' }).selectOption('year');
+  await profitDetails.locator('summary').click();
+  await expect(profitAmount('Sales before refunds')).toHaveText('£120.00');
+  await expect(profitAmount('Refunds and cancellations')).toHaveText('−£80.00');
+  const cashDetails = page.locator('details').filter({ hasText: 'Cash reconciliation' });
+  await cashDetails.locator('summary').click();
   await expect(
-    page.locator('.stat').filter({ hasText: 'Gross sales' }).locator(':scope > strong'),
-  ).toHaveText('£120.00');
-  await page.locator('summary').filter({ hasText: 'Financial detail & CSV exports' }).click();
-  await expect(
-    page
-      .locator('.reconcile-row')
-      .filter({ hasText: 'Less revenue reversed in the period' })
-      .locator('b'),
-  ).toHaveText('-£80.00');
-  await expect(
-    page.locator('.reconcile-row').filter({ hasText: 'Less full cash refunds' }).locator('b'),
-  ).toHaveText('-£40.00');
+    cashDetails.getByRole('term').filter({ hasText: 'Cash refunds' }).locator('+ dd'),
+  ).toHaveText('−£40.00');
 });

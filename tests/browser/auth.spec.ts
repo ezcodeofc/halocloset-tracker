@@ -263,7 +263,7 @@ test('workspace switch reloads the selected workspace in both directions', async
     await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   }
 });
-test('Home hides previous balances while switching and after a failed load', async ({
+test('Home and Reports hide previous figures while switching and after a failed load', async ({
   page,
 }, info) => {
   await fixture(page);
@@ -303,21 +303,43 @@ test('Home hides previous balances while switching and after a failed load', asy
   await settings(page, info);
   await page.getByRole('button', { name: 'Accept invitation' }).click();
   await expect(profit).toContainText('−£22.00');
-  await settings(page, info);
+  const openReports = async () => {
+    await page
+      .getByRole('navigation', {
+        name: info.project.name === 'desktop' ? 'Main navigation' : 'Mobile navigation',
+      })
+      .getByRole('button', { name: 'More', exact: true })
+      .click();
+    await page
+      .getByRole('main')
+      .getByRole('button', { name: /^Reports/ })
+      .click();
+    await page.getByRole('combobox', { name: 'Report period' }).selectOption('all');
+  };
+  await openReports();
+  const report = page.getByRole('region', { name: 'Period summary' });
+  await expect(report.getByRole('definition').last()).toHaveText('−£22.00');
+  if (info.project.name !== 'desktop') await settings(page, info);
   hold = true;
   fail = true;
-  await page.getByLabel('Active workspace').selectOption(workspaceId);
+  await page
+    .getByLabel(info.project.name === 'desktop' ? 'Switch workspace' : 'Active workspace')
+    .selectOption(workspaceId);
   await expect(page.getByRole('heading', { name: 'Switching workspace' })).toBeVisible();
   await expect(profit).toHaveCount(0);
+  await expect(report).toHaveCount(0);
   await expect(page.getByText('−£22.00', { exact: true })).toHaveCount(0);
   release();
   await expect(page.getByRole('heading', { name: 'Workspace unavailable' })).toBeVisible();
   await expect(profit).toHaveCount(0);
+  await expect(report).toHaveCount(0);
   hold = false;
   fail = false;
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(profit).toContainText('−£11.00');
   await expect(page.getByText('−£22.00', { exact: true })).toHaveCount(0);
+  await openReports();
+  await expect(report.getByRole('definition').last()).toHaveText('−£11.00');
 });
 
 test('signing out clears private account state in another open tab', async ({

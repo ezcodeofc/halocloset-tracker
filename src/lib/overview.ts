@@ -5,8 +5,7 @@ export function money(pence: number) {
   return gbp(pence).replace(/^-/, '−');
 }
 
-export function overviewFigures(data: Snapshot) {
-  const summary = totals(data);
+export function financialFigures(summary: ReturnType<typeof totals>) {
   // Report spending already excludes withheld fees, which are taken out of payouts.
   const otherSellingCosts = summary.invested - summary.purchaseSpending - summary.expenses;
   return {
@@ -17,4 +16,8 @@ export function overviewFigures(data: Snapshot) {
     otherSellingCosts,
     platformFees: summary.sellingCosts - otherSellingCosts,
   };
+}
+
+export function overviewFigures(data: Snapshot) {
+  return financialFigures(totals(data));
 }

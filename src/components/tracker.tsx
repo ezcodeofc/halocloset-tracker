@@ -3,6 +3,7 @@ import {
   Fragment as ReactFragment,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -14,14 +15,12 @@ import {
   Shirt,
   Package,
   ShoppingBag,
-  ChartNoAxesCombined,
   Settings,
   Plus,
   Search,
   ChevronDown,
   LogOut,
   Download,
-  Wallet,
   Sparkles,
   Check,
   MoreHorizontal,
@@ -34,9 +33,13 @@ import { loadDemo, saveDemo } from '@/lib/demo-storage';
 import { activeInventory } from '@/lib/inventory';
 import { readDemoFile, clearDemoFiles } from '@/lib/demo-files';
 import type { Snapshot, Workspace, Lot } from '@/lib/types';
-import { gbp, totals, profit, csv, taxYear, taxYearFor, inRange, reportMonths } from '@/lib/money';
-import RecordForm, { type FormKind, labelStatus, today } from './forms';
-import { ItemPhoto, Chart } from './visuals';
+import { gbp, totals, profit, taxYearFor } from '@/lib/money';
+import { financialFigures } from '@/lib/overview';
+import { addedDay } from '@/lib/stock-dates';
+import { hasCompleteSaleRecords, type ReportPeriod } from '@/lib/reporting';
+import RecordForm, { type FormKind, labelStatus } from './forms';
+import { ItemPhoto } from './visuals';
+import Reports from './reports';
 import Home from './home';
 import Stock from './stock';
 import { AddChoice, SaleChoice, itemName } from './simple-ui';
@@ -105,38 +108,6 @@ function Empty({
     </div>
   );
 }
-function Stat({
-  label,
-  value,
-  detail,
-  icon,
-  accent = false,
-}: {
-  label: string;
-  value: string;
-  detail: string;
-  icon: React.ReactNode;
-  accent?: boolean;
-}) {
-  return (
-    <article className={`stat ${accent ? 'accent' : ''}`}>
-      <div className="stat-label">
-        {label}
-        <span>{icon}</span>
-      </div>
-      <strong>{value}</strong>
-      <small>{detail}</small>
-    </article>
-  );
-}
-function download(name: string, content: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8;' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 function FileLink({ path, demo, label }: { path: string | null; demo: boolean; label: string }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
@@ -186,14 +157,11 @@ export default function Tracker() {
     [search, setSearch] = useState(''),
     [payoutFilter, setPayoutFilter] = useState<SalesView>('awaiting'),
     [saleId, setSaleId] = useState<string | null>(null),
-    [year, setYear] = useState(Number(today().slice(0, 4))),
-    [reportPeriod, setReportPeriod] = useState('year'),
-    [reportEntry, setReportEntry] = useState<'dates' | 'chart' | 'exports' | null>(null),
-    [start, setStart] = useState(`${today().slice(0, 4)}-01-01`),
-    [end, setEnd] = useState(today().slice(0, 4) + '-12-31'),
+    [reportPeriod, setReportPeriod] = useState<ReportPeriod>('last-6'),
+    [reportEntry, setReportEntry] = useState<'dates' | 'cash' | null>(null),
     [invitations, setInvitations] = useState<{ id: string; workspace_id: string }[]>([]),
     [activeLot, setActiveLot] = useState<Lot | null>(null);
-  const data = records ? activeInventory(records) : null;
+  const data = useMemo(() => (records ? activeInventory(records) : null), [records]);
   const sessionVersion = useRef(0);
   const demoActive = useRef(false);
   const activeUser = useRef<string | null>(null);
@@ -545,31 +513,18 @@ export default function Tracker() {
     setTab(t);
     setSaleId(null);
     setReportEntry(null);
+    if (t === 'reports') setReportPeriod('last-6');
     if (t === 'sales') setPayoutFilter('awaiting');
     setSearch('');
     setActiveLot(null);
   }
-  function chooseReportPeriod(period: string) {
-    setReportPeriod(period);
-    const date = today();
-    if (period.startsWith('tax:')) {
-      const range = taxYear(Number(period.slice(4)));
-      setStart(range.start);
-      setEnd(range.end);
-    } else if (period === 'month') {
-      setStart(`${date.slice(0, 7)}-01`);
-      setEnd(date);
-    } else if (period === 'year') {
-      setStart(`${date.slice(0, 4)}-01-01`);
-      setEnd(`${date.slice(0, 4)}-12-31`);
-    }
-  }
-  function openHomeReports(entry: 'dates' | 'chart') {
+  function openReports(period: ReportPeriod, entry: 'dates' | 'cash' | null = null) {
     go('reports');
-    window.scrollTo(0, 0);
+    setReportPeriod(period);
     setReportEntry(entry);
-    chooseReportPeriod(entry === 'dates' ? `tax:${taxYearFor(today())}` : 'month');
-    if (entry === 'chart') setYear(Number(today().slice(0, 4)));
+  }
+  function openTaxReports() {
+    openReports(`tax:${taxYearFor(addedDay(new Date().toISOString()))}`);
   }
   function resetDemo(sample: boolean) {
     try {
@@ -754,149 +709,10 @@ export default function Tracker() {
       </main>
     );
   const t = totals(data);
-  const report = totals(data, start, end);
+  const reportsAvailable = tab === 'reports' && !busy && hasCompleteSaleRecords(data);
   const purchaseCards = data.lots.filter((l) =>
     l.title.toLowerCase().includes(search.toLowerCase()),
   );
-  function exportCSV(kind: 'items' | 'purchases' | 'sales' | 'expenses') {
-    if (start > end) {
-      setError('Start date must be on or before end date.');
-      return;
-    }
-    let content = '';
-    const pounds = (n: number) => (n / 100).toFixed(2);
-    if (kind === 'items')
-      content = csv(
-        [
-          'item_id',
-          'title',
-          'brand',
-          'category',
-          'size',
-          'sku',
-          'status',
-          'lot_id',
-          'purchase_date',
-          'source',
-          'allocated_cost_gbp',
-          'intended_listing_gbp',
-          'notes',
-        ],
-        data!.items
-          .filter((i) =>
-            inRange(data!.lots.find((l) => l.id === i.lot_id)!.purchased_on, start, end),
-          )
-          .map((i) => {
-            const l = data!.lots.find((l) => l.id === i.lot_id)!;
-            return [
-              i.id,
-              i.title,
-              i.brand,
-              i.category,
-              i.size,
-              i.sku,
-              i.status,
-              i.lot_id,
-              l.purchased_on,
-              l.source,
-              pounds(i.cost_pence),
-              i.listing_pence === null ? null : pounds(i.listing_pence),
-              i.notes,
-            ];
-          }),
-      );
-    if (kind === 'purchases')
-      content = csv(
-        [
-          'lot_id',
-          'title',
-          'purchased_on',
-          'source',
-          'purchase_gbp',
-          'acquisition_gbp',
-          'total_gbp',
-          'item_count',
-        ],
-        data!.lots
-          .filter((l) => inRange(l.purchased_on, start, end))
-          .map((l) => [
-            l.id,
-            l.title,
-            l.purchased_on,
-            l.source,
-            pounds(l.purchase_pence),
-            pounds(l.additional_pence),
-            pounds(l.purchase_pence + l.additional_pence),
-            data!.items.filter((i) => i.lot_id === l.id).length,
-          ]),
-      );
-    if (kind === 'sales')
-      content = csv(
-        [
-          'sale_id',
-          'item_id',
-          'item_title',
-          'sold_on',
-          'payout_on',
-          'channel',
-          'reference',
-          'state',
-          'reversed_on',
-          'gross_gbp',
-          'cost_basis_gbp',
-          'shipping_gbp',
-          'fees_gbp',
-          'packaging_gbp',
-          'other_gbp',
-          'original_item_profit_gbp',
-          'net_payout_gbp',
-          'full_refund_gbp',
-          'notes',
-        ],
-        data!.lines
-          .filter((l) => {
-            const s = data!.sales.find((s) => s.id === l.sale_id)!;
-            return (
-              inRange(s.sold_on, start, end) ||
-              inRange(s.payout_on, start, end) ||
-              inRange(s.reversed_on, start, end)
-            );
-          })
-          .map((l) => {
-            const s = data!.sales.find((s) => s.id === l.sale_id)!;
-            return [
-              s.id,
-              l.item_id,
-              data!.items.find((i) => i.id === l.item_id)!.title,
-              s.sold_on,
-              s.payout_on,
-              s.channel,
-              s.reference,
-              s.state,
-              s.reversed_on,
-              pounds(l.gross_pence),
-              pounds(l.cost_pence),
-              pounds(l.shipping_pence),
-              pounds(l.fees_pence),
-              pounds(l.packaging_pence),
-              pounds(l.other_pence),
-              pounds(profit(l)),
-              s.payout_on ? pounds(l.gross_pence - l.fees_pence) : null,
-              s.state === 'refunded' ? pounds(l.gross_pence) : null,
-              s.notes,
-            ];
-          }),
-      );
-    if (kind === 'expenses')
-      content = csv(
-        ['expense_id', 'title', 'paid_on', 'amount_gbp', 'notes'],
-        data!.expenses
-          .filter((e) => inRange(e.spent_on, start, end))
-          .map((e) => [e.id, e.title, e.spent_on, pounds(e.amount_pence), e.notes]),
-      );
-    download(`halocloset-${demo ? 'DEMO-' : ''}${kind}-${start}-${end}.csv`, content);
-    setNotice(`${labelStatus(kind)} export downloaded.`);
-  }
   function lotData(lot: Lot) {
     const items = data!.items.filter((i) => i.lot_id === lot.id),
       ids = new Set(items.map((i) => i.id)),
@@ -1015,7 +831,7 @@ export default function Tracker() {
             className={`page-heading simple-heading${tab === 'inventory' ? ' stock-heading' : tab === 'sales' ? ' sales-heading' : ''}`}
           >
             <div>
-              {tab !== 'sales' && !secondaryScreen && (
+              {tab !== 'sales' && tab !== 'reports' && !secondaryScreen && (
                 <div className="eyebrow">HALOCLOSET TRACKER</div>
               )}
               <h1 ref={heading} tabIndex={tab === 'more' || moreDestination ? -1 : undefined}>
@@ -1047,7 +863,21 @@ export default function Tracker() {
                 Add Bundle
               </button>
             )}
-            {['expenses', 'reports'].includes(tab) && (
+            {reportsAvailable && (
+              <button
+                className="secondary"
+                type="button"
+                onClick={() => {
+                  const exports = document.getElementById('report-exports-title');
+                  exports?.scrollIntoView({ block: 'start' });
+                  exports?.focus({ preventScroll: true });
+                }}
+              >
+                <Download size={17} aria-hidden="true" />
+                Export
+              </button>
+            )}
+            {tab === 'expenses' && (
               <button
                 className="primary"
                 onClick={(event) => {
@@ -1087,8 +917,8 @@ export default function Tracker() {
                 setActiveLot(lot);
               }}
               expenses={() => go('expenses')}
-              history={() => openHomeReports('chart')}
-              annualReports={() => openHomeReports('dates')}
+              history={() => openReports('month')}
+              annualReports={openTaxReports}
               retry={() => reloadWorkspace(data.workspace.id)}
             />
           )}
@@ -1277,302 +1107,37 @@ export default function Tracker() {
               search={search}
               setSearch={setSearch}
               open={(sale) => setSaleId(sale.id)}
-              reports={() => go('reports')}
+              reports={() => openReports('last-6', 'cash')}
               stock={() => go('inventory')}
               retry={() => reloadWorkspace(data.workspace.id)}
             />
           )}
-          {tab === 'reports' && (
-            <>
-              <p className="report-period">
-                {start} to {end} · Profit is from sold items; expenses are separate.
+          {reportsAvailable && (
+            <Reports
+              key={data.workspace.id}
+              data={data}
+              current={financialFigures(t)}
+              demo={demo}
+              initialPeriod={reportPeriod}
+              entry={reportEntry}
+              addExpense={() => openForm({ kind: 'expense' })}
+              notify={setNotice}
+            />
+          )}
+          {tab === 'reports' && !busy && !reportsAvailable && (
+            <section className="panel">
+              <h2>Reports unavailable</h2>
+              <p role="alert">
+                Some sale records could not be loaded. Reload your workspace to try again.
               </p>
-              <section className="stats-grid report-stats" aria-label="Report summary">
-                <Stat
-                  label="Gross sales"
-                  value={gbp(report.gross)}
-                  detail="Before returns and fees"
-                  icon={<ShoppingBag size={19} />}
-                />
-                <Stat
-                  label="Spending"
-                  value={gbp(report.purchaseSpending)}
-                  detail="Stock and acquisition costs"
-                  icon={<Package size={19} />}
-                />
-                <Stat
-                  label="Profit on sold items"
-                  value={gbp(report.profit)}
-                  detail="From sold items, after returns"
-                  icon={<Wallet size={19} />}
-                  accent
-                />
-                <Stat
-                  label="Expenses"
-                  value={gbp(report.expenses)}
-                  detail="General business expenses"
-                  icon={<ArrowUpRight size={19} />}
-                />
-              </section>
-              <details
-                className="detail-section"
-                open={reportEntry === 'dates' || reportEntry === 'exports' ? true : undefined}
+              <button
+                className="secondary"
+                type="button"
+                onClick={() => reloadWorkspace(data.workspace.id)}
               >
-                <summary>Date range & UK tax year</summary>
-                <div>
-                  {' '}
-                  <section className="panel report-filters">
-                    <label className="field">
-                      <span>Summary period</span>
-                      <select
-                        aria-label="Report period"
-                        value={reportPeriod}
-                        onChange={(e) => chooseReportPeriod(e.target.value)}
-                      >
-                        <option value="year">Current calendar year</option>
-                        <option value="month">Current month</option>
-                        {Array.from({ length: 6 }, (_, i) => taxYearFor(today()) - i).map((y) => (
-                          <option key={y} value={`tax:${y}`}>
-                            UK tax year {y}/{String(y + 1).slice(2)} · 6 Apr – 5 Apr
-                          </option>
-                        ))}
-                        <option value="custom">Custom date range</option>
-                      </select>
-                    </label>
-                    <label className="field">
-                      <span>From</span>
-                      <input
-                        type="date"
-                        aria-label="Report start"
-                        value={start}
-                        onChange={(e) => {
-                          setReportPeriod('custom');
-                          setStart(e.target.value);
-                        }}
-                      />
-                    </label>
-                    <label className="field">
-                      <span>To</span>
-                      <input
-                        type="date"
-                        aria-label="Report end"
-                        value={end}
-                        onChange={(e) => {
-                          setReportPeriod('custom');
-                          setEnd(e.target.value);
-                        }}
-                      />
-                    </label>
-                  </section>
-                  {start > end && (
-                    <p className="error" role="alert">
-                      Start date must be on or before end date.
-                    </p>
-                  )}
-                </div>
-              </details>
-              <details className="detail-section" open={reportEntry === 'chart' ? true : undefined}>
-                <summary>Monthly chart</summary>
-                <div className="panel chart-panel">
-                  <div className="panel-heading">
-                    <h2>Sales & sold-item profit</h2>
-                    <select
-                      aria-label="Chart year"
-                      value={year}
-                      onChange={(e) => setYear(Number(e.target.value))}
-                    >
-                      {Array.from({ length: 7 }, (_, i) => Number(today().slice(0, 4)) - i).map(
-                        (y) => (
-                          <option key={y}>{y}</option>
-                        ),
-                      )}
-                    </select>
-                  </div>
-                  <div className="legend">
-                    <span>
-                      <i />
-                      Gross sales
-                    </span>
-                    <span>
-                      <i />
-                      Sold-item profit
-                    </span>
-                  </div>
-                  <Chart data={data} year={year} />
-                </div>
-              </details>
-              <details
-                className="detail-section"
-                open={reportEntry === 'exports' ? true : undefined}
-              >
-                <summary>Financial detail & CSV exports</summary>
-                <div>
-                  <section className="panel">
-                    <div className="panel-heading">
-                      <h2>Item profit reconciliation</h2>
-                    </div>
-                    {[
-                      ['Gross sales dated in the period', report.gross],
-                      ['Less revenue reversed in the period', -report.revenueReversed],
-                      ['Less sold purchase cost, net of restored stock', -report.costOfSales],
-                      ['Less all direct selling costs, including fees', -report.sellingCosts],
-                      ['Realised item profit', report.profit],
-                    ].map(([label, value]) => (
-                      <div className="reconcile-row" key={label}>
-                        <span>{label}</span>
-                        <b>{gbp(Number(value))}</b>
-                      </div>
-                    ))}
-                    <p className="form-note">
-                      Unsold purchase costs stay in inventory rather than reducing item profit.
-                      General business expenses are shown separately in the cash reconciliation.
-                    </p>
-                    <p className="form-note">
-                      Current archived stock at purchase cost: {gbp(t.archivedCost)}. These items
-                      are no longer in remaining inventory value. Their actual purchase spending is
-                      retained; archiving does not record a refund or change sold-item profit.
-                    </p>
-                  </section>
-                  <div className="reports-grid">
-                    <section className="panel">
-                      <div className="panel-heading">
-                        <h2>Cash reconciliation</h2>
-                        <Wallet size={19} />
-                      </div>
-                      {[
-                        ['Cash receipts after marketplace fees', report.receipts],
-                        ['Less full cash refunds', -report.refunds],
-                        ['Less purchase & acquisition spending', -report.purchaseSpending],
-                        [
-                          'Less shipping, packaging & other costs',
-                          -(report.invested - report.purchaseSpending - report.expenses),
-                        ],
-                        ['Less general business expenses', -report.expenses],
-                        ['Net cash movement', report.cash],
-                      ].map(([label, value]) => (
-                        <div className="reconcile-row" key={label}>
-                          <span>{label}</span>
-                          <b>{gbp(Number(value))}</b>
-                        </div>
-                      ))}
-                      <p className="form-note">
-                        Cash receipts use the payout date and gross sale value less withheld
-                        marketplace fees. Non-fee selling costs are paid on the sale date. Purchases
-                        and expenses use their payment dates. Unpaid sales don’t create cash
-                        receipts.
-                      </p>
-                    </section>
-                    <section className="panel">
-                      <div className="panel-heading">
-                        <h2>Export your records</h2>
-                        <Download size={19} />
-                      </div>
-                      <p className="muted">
-                        CSV files for the selected dates, ready for your own bookkeeping or
-                        accountant.
-                      </p>
-                      {(['items', 'purchases', 'sales', 'expenses'] as const).map((kind) => (
-                        <button
-                          className="export-row"
-                          key={kind}
-                          disabled={!start || !end || start > end}
-                          onClick={() => exportCSV(kind)}
-                        >
-                          <span>
-                            {labelStatus(kind)}
-                            <small>
-                              {kind === 'items'
-                                ? 'Items purchased in the period, with current status'
-                                : kind === 'sales'
-                                  ? 'Sales, payouts or reversals dated in the period'
-                                  : kind === 'purchases'
-                                    ? 'Original lot expenditure, counted once'
-                                    : 'General expenses paid in the period'}
-                            </small>
-                          </span>
-                          <Download size={18} />
-                        </button>
-                      ))}
-                    </section>
-                  </div>
-                  <section className="panel">
-                    <div className="panel-heading">
-                      <h2>Monthly summary</h2>
-                    </div>
-                    <div
-                      className="table-wrap"
-                      tabIndex={0}
-                      role="region"
-                      aria-label="Scrollable monthly summary"
-                    >
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Month</th>
-                            <th>Gross sales</th>
-                            <th>Reversed revenue</th>
-                            <th>Item profit</th>
-                            <th>Purchases</th>
-                            <th>Expenses</th>
-                            <th>Net cash</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {reportMonths(start, end).map((month) => {
-                            const r = totals(data, month.start, month.end);
-                            return (
-                              <tr key={month.key}>
-                                <td>{month.label}</td>
-                                {[
-                                  r.gross,
-                                  r.revenueReversed,
-                                  r.profit,
-                                  r.purchaseSpending,
-                                  r.expenses,
-                                  r.cash,
-                                ].map((v, j) => (
-                                  <td key={j}>{gbp(v)}</td>
-                                ))}
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
-                  <section className="panel">
-                    <div className="panel-heading">
-                      <h2>Business expenses</h2>
-                      <button className="text-link" onClick={() => openForm({ kind: 'expense' })}>
-                        Add expense <Plus size={16} />
-                      </button>
-                    </div>
-                    {data.expenses.filter((e) => inRange(e.spent_on, start, end)).length ? (
-                      data.expenses
-                        .filter((e) => inRange(e.spent_on, start, end))
-                        .map((e) => (
-                          <div className="reconcile-row" key={e.id}>
-                            <span>
-                              {e.title}
-                              <small>
-                                {e.spent_on} · {e.notes}
-                              </small>
-                            </span>
-                            <b>{gbp(e.amount_pence)}</b>
-                          </div>
-                        ))
-                    ) : (
-                      <p className="muted">No general expenses recorded in this period.</p>
-                    )}
-                  </section>
-                </div>
-              </details>
-              <p className="quiet-foot">
-                Bookkeeping and tax-preparation aids. These reports do not calculate tax liabilities
-                or provide HMRC filing or approval. Archived items remain in purchase records;
-                dashboard stock counts and remaining inventory value exclude archived items.
-              </p>
-            </>
+                Reload workspace
+              </button>
+            </section>
           )}
 
           {tab === 'more' && (
@@ -1581,7 +1146,7 @@ export default function Tracker() {
               busy={busy}
               workspace={data.workspace}
               go={go}
-              taxReports={() => openHomeReports('dates')}
+              taxReports={openTaxReports}
               signOut={signOut}
             />
           )}
@@ -1589,10 +1154,7 @@ export default function Tracker() {
             <Expenses
               expenses={data.expenses}
               total={t.expenses}
-              reports={() => {
-                go('reports');
-                setReportEntry('exports');
-              }}
+              reports={() => openReports('last-6', 'dates')}
             />
           )}
           {tab === 'appearance' && <ThemeControl />}

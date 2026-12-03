@@ -15,14 +15,12 @@ async function go(page: Page, info: TestInfo, name: string) {
 async function reports(page: Page, info: TestInfo) {
   await go(page, info, 'More');
   await page.getByRole('button', { name: /^Reports/ }).click();
-  await page.locator('summary').filter({ hasText: 'Financial detail & CSV exports' }).click();
 }
 async function expectReportCash(page: Page, info: TestInfo, amount: string) {
   await go(page, info, 'Sales');
   await page.getByRole('button', { name: 'Cash reconciliation in Reports' }).click();
-  await page.locator('summary').filter({ hasText: 'Financial detail & CSV exports' }).click();
   await expect(
-    page.locator('.reconcile-row').filter({ hasText: 'Net cash movement' }).locator('b'),
+    page.getByRole('region', { name: 'Cash movement', exact: true }).getByRole('definition').last(),
   ).toHaveText(amount);
 }
 function stock(count = 1, title = 'Correction stock') {
@@ -101,7 +99,7 @@ for (const appearance of ['light', 'dark']) {
     await expect(dialog).not.toBeVisible();
     await expect(page.locator('.item-prices')).toContainText('£9.25');
     await homeBalances(page, info, '£9.25', '£9.25', '−£9.25');
-    await expectReportCash(page, info, '-£9.25');
+    await expectReportCash(page, info, '−£9.25');
     expect(await download(page, 'Purchases')).toContain('"8.00","1.25","9.25","1"');
     expect(await download(page, 'Items')).toContain('"9.25"');
   });
@@ -203,7 +201,8 @@ test('archive leaves purchase spending and cash unchanged and stays in exports',
   await expect(page.locator('.item-card')).toHaveCount(1);
   await expect(page.locator('.status-archived')).toBeVisible();
   await homeBalances(page, info, '£11.25', '£0.00', '−£11.25');
-  await expectReportCash(page, info, '-£11.25');
+  await expectReportCash(page, info, '−£11.25');
+  await page.locator('summary').filter({ hasText: 'Profit reconciliation' }).click();
   await expect(page.getByText(/Current archived stock at purchase cost: £11.25/)).toBeVisible();
   expect(await download(page, 'Items')).toContain('"archived"');
   expect(await download(page, 'Purchases')).toContain('"11.25"');
