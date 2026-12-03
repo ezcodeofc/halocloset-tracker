@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { money } from '@/lib/overview';
 import type { FinancialFigures, ReportMonth } from '@/lib/reporting';
@@ -99,12 +99,15 @@ export default function ReportChart({
   const shown = selectedMonth?.figures ?? figures;
   const ongoing = (month: ReportMonth) => month.start <= today && today < month.end;
 
-  let minimum = 0;
-  let maximum = 0;
-  for (const { figures: monthly } of months) {
-    minimum = Math.min(minimum, monthly[metric.field]);
-    maximum = Math.max(maximum, monthly[metric.field], received ? monthly.invested : 0);
-  }
+  const { minimum, maximum } = useMemo(() => {
+    let minimum = 0;
+    let maximum = 0;
+    for (const { figures: monthly } of months) {
+      minimum = Math.min(minimum, monthly[metric.field]);
+      maximum = Math.max(maximum, monthly[metric.field], received ? monthly.invested : 0);
+    }
+    return { minimum, maximum };
+  }, [months, metric.field, received]);
   const span = maximum - minimum;
   const zero = span ? (100 * maximum) / span : 50;
   const bar = (value: number) => ({

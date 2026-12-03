@@ -1,10 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { readFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { exampleSnapshot } from '../../src/app/design-preview/fixtures';
 import { DEMO_KEY, emptyDemo } from '../../src/lib/demo';
+import { THEME_KEY } from '../../src/lib/theme';
 import type { Snapshot } from '../../src/lib/types';
+import { insightStock, purchase, recordSale } from '../fixtures/insights';
 import { refundedSale } from '../fixtures/report-transactions';
 
 const crossPeriod = () => refundedSale('2026-10-03', '2026-11-02', '2026-12-01', '2027-01-02');
@@ -272,4 +274,190 @@ test('an incomplete snapshot keeps financial figures and CSVs unavailable', asyn
   await expect(page.getByRole('button', { name: 'Reload workspace' })).toBeVisible();
   const { chart, balances, exports } = sections(page);
   for (const region of [chart, balances, exports]) await expect(region).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Business insights' })).toHaveCount(0);
+});
+
+function businessInsights(page: Page) {
+  const region = page.getByRole('region', { name: 'Business insights' });
+  return {
+    region,
+    platform: region
+      .locator('details')
+      .filter({ has: page.getByText('Sales by platform', { exact: true }) }),
+    stock: region
+      .locator('details')
+      .filter({ has: page.getByText('Current stock insights', { exact: true }) }),
+  };
+}
+
+function insightsData() {
+  const data = insightStock(crossPeriod());
+  const withPurchase = purchase(data, 'Synthetic sale jacket', '2026-12-15', 800);
+  return recordSale(withPurchase, withPurchase.items.at(-1)!, 'Whatnot', '2027-01-03', 3200, 200);
+}
+
+test('Insights show signed platform activity and link each stock band to the existing item details', async ({
+  page,
+}, info) => {
+  await demo(page, insightsData(), '2027-01-03');
+  await reports(page, info);
+  const { select } = sections(page);
+  await select.selectOption('month');
+  const { platform, stock } = businessInsights(page);
+  const platforms = platform.locator(':scope > summary');
+  await platforms.focus();
+  await page.keyboard.press('Enter');
+  const vinted = platform.locator('details').filter({ hasText: 'Vinted' });
+  const whatnot = platform.locator('details').filter({ hasText: 'Whatnot' });
+  await expect(vinted.locator('summary')).toContainText('Total sales−£50.00');
+  await expect(vinted.locator('summary')).toContainText('Profit on sold items−£30.00');
+  await expect(whatnot.locator('summary')).toContainText('Profit on sold items£22.00');
+  await vinted.locator('summary').focus();
+  await page.keyboard.press('Space');
+  await expect(vinted.getByRole('definition')).toHaveText(['£0.00', '−£50.00', '£20.00', '£0.00']);
+
+  await stock.locator(':scope > summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(stock.getByRole('definition')).toHaveText(['11', '£74.51']);
+  const band = stock.getByRole('listitem').filter({ hasText: 'Under 30 days' }).locator('summary');
+  await expect(band).toContainText('2 items');
+  await expect(band).toContainText('£10.01');
+  await band.focus();
+  await page.keyboard.press('Space');
+  const item = stock.getByRole('button', { name: /Synthetic jackets · Item 2/ });
+  await item.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Edit item' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(item).toBeFocused();
+  await select.selectOption('last-month');
+  await expect(platform).toContainText('No sales, refunds or cancellations');
+  await expect(stock.getByRole('definition')).toHaveText(['11', '£74.51']);
+  await expect(stock.getByText('Purchase date unavailable or in the future')).toBeVisible();
+});
+
+test('Monthly summary downloads the global range and extreme dates keep Insights responsive', async ({
+  page,
+}, info) => {
+  await demo(page, insightsData(), '2027-01-03');
+  await reports(page, info);
+  const { select, chart, monthly, exports } = sections(page);
+  await chart.getByRole('button', { name: /Jan 2027.*Overall profit/ }).click();
+  await expect(chart.getByRole('status')).toContainText('Jan 2027');
+  const exportButton = exports.getByRole('button', { name: /^Monthly financial summary/ });
+  await exportButton.focus();
+  const pending = page.waitForEvent('download');
+  await page.keyboard.press('Enter');
+  const file = await pending;
+  expect(file.suggestedFilename()).toBe(
+    'halocloset-DEMO-monthly-summary-2026-08-01-2027-01-03.csv',
+  );
+  const csv = await readFile(await file.path(), 'utf8');
+  expect(csv).toMatch(/^\uFEFF"month","period_start","period_end",/);
+  expect(csv.split('\r\n')).toHaveLength(7);
+  expect(csv).toContain('"2026-08","2026-08-01","2026-08-31","0.00"');
+  expect(csv).toContain('"2026-12","2026-12-01","2026-12-31"');
+  expect(csv).toContain('"2027-01","2027-01-01","2027-01-03","32.00","50.00","-18.00"');
+
+  await select.selectOption('custom');
+  await page.getByLabel('Report start').fill('0001-01-01');
+  await page.getByLabel('Report end').fill('9999-12-31');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    '2,400 calendar months or fewer',
+  );
+  await expect(exportButton).toBeDisabled();
+  const { platform, stock } = businessInsights(page);
+  await platform.locator(':scope > summary').click();
+  await expect(platform).toContainText('Choose valid report dates');
+  await stock.locator(':scope > summary').click();
+  await expect(stock.getByRole('definition')).toHaveText(['11', '£74.51']);
+  await page.getByLabel('Report start').fill('1828-01-01');
+  await page.getByLabel('Report end').fill('2027-12-31');
+  await expect(exportButton).toBeEnabled();
+  await expect(monthly.getByRole('combobox').locator('option')).toHaveCount(400);
+  await monthly.getByRole('combobox').selectOption('399');
+  await expect(monthly.getByText('Dec 2027', { exact: true })).toBeVisible();
+  await expect(stock.getByRole('definition')).toHaveText(['11', '£74.51']);
+});
+
+test('a missing purchase record withholds Reports until the snapshot can be reloaded', async ({
+  page,
+}, info) => {
+  const data = insightsData();
+  data.lots = data.lots.filter((lot) => lot.title !== 'Synthetic jackets');
+  await demo(page, data, '2027-01-03');
+  await reports(page, info);
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    'Some purchase records could not be loaded',
+  );
+  await expect(businessInsights(page).region).toHaveCount(0);
+  await expect(sections(page).exports).toHaveCount(0);
+});
+
+test('Business insights fit mobile and desktop in Light, Dark and System appearance', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'Use explicit mobile and desktop widths in Edge.');
+  test.setTimeout(120_000);
+  const folder = process.env.INSIGHTS_GALLERY;
+  if (folder) await mkdir(folder, { recursive: true });
+  await page.addInitScript((key) => localStorage.setItem(key, 'system'), THEME_KEY);
+  const data = insightsData();
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+    for (const theme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await demo(page, data, '2027-01-03');
+      const nav = page.getByRole('navigation', {
+        name: width === 390 ? 'Mobile navigation' : 'Main navigation',
+      });
+      await nav.getByRole('button', { name: 'More', exact: true }).click();
+      await page
+        .getByRole('main')
+        .getByRole('button', { name: /^Reports/ })
+        .click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      const capture = async (name: string, target?: Locator) => {
+        if (!folder) return;
+        const options = {
+          path: join(folder, width + '-' + theme + '-' + name + '.png'),
+          animations: 'disabled' as const,
+        };
+        if (target) await target.screenshot(options);
+        else {
+          await page.evaluate(() => scrollTo(0, 0));
+          await page.screenshot({ ...options, fullPage: true });
+        }
+      };
+      await capture('reports');
+      const { select, exports } = sections(page);
+      const { region, platform, stock } = businessInsights(page);
+      await select.selectOption('month');
+      await platform.locator(':scope > summary').click();
+      await platform.locator('summary').filter({ hasText: 'Vinted' }).click();
+      await stock.locator(':scope > summary').click();
+      await stock.locator('summary').filter({ hasText: 'Over 90 days' }).click();
+      await expect(stock.getByRole('button', { name: /Synthetic coat/ })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      expect(
+        (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze())
+          .violations,
+      ).toEqual([]);
+      await capture('expanded', region);
+      await capture('exports', exports);
+      await demo(page, emptyDemo(), '2027-01-03');
+      await nav.getByRole('button', { name: 'More', exact: true }).click();
+      await page
+        .getByRole('main')
+        .getByRole('button', { name: /^Reports/ })
+        .click();
+      await platform.locator(':scope > summary').click();
+      await stock.locator(':scope > summary').click();
+      await expect(platform).toContainText('No sales, refunds or cancellations');
+      await expect(stock.getByText('No unsold stock in this workspace.')).toBeVisible();
+      await capture('empty', region);
+    }
+  }
 });

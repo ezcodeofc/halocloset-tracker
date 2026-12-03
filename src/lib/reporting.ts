@@ -1,14 +1,16 @@
 import {
+  account,
   calendarMonth,
+  emptyFlow,
   inRange,
   isCalendarDay,
   monthIndex,
   reportMonths,
   taxYear,
   taxYearFor,
-  totals,
+  summarizeFlow,
 } from './money';
-import { financialFigures } from './overview';
+import { datedFigures, financialFigures } from './overview';
 import { activeInventory } from './inventory';
 import type { Sale, Snapshot } from './types';
 
@@ -25,8 +27,18 @@ export const reportPresets = [
 
 export type ReportPeriod = (typeof reportPresets)[number][0] | `tax:${number}` | 'all' | 'custom';
 
-export function validReportRange({ start, end }: ReportRange) {
-  return isCalendarDay(start) && isCalendarDay(end) && start <= end;
+const MAX_REPORT_MONTHS = 2_400;
+
+export function reportRangeError({ start, end }: ReportRange) {
+  if (!isCalendarDay(start) || !isCalendarDay(end) || start > end)
+    return 'Enter valid start and end dates in chronological order.';
+  if (monthIndex(end) - monthIndex(start) >= MAX_REPORT_MONTHS)
+    return 'Choose a range covering 2,400 calendar months or fewer.';
+  return null;
+}
+
+export function validReportRange(range: ReportRange) {
+  return reportRangeError(range) === null;
 }
 
 export function saleReportDates(sale: Sale) {
@@ -42,6 +54,11 @@ export function hasCompleteSaleRecords(data: Snapshot) {
     data.sales.every((sale) => salesWithLines.has(sale.id)) &&
     data.lines.every((line) => sales.has(line.sale_id) && items.has(line.item_id))
   );
+}
+
+export function hasCompletePurchaseRecords(data: Snapshot) {
+  const lots = new Set(data.lots.map((lot) => lot.id));
+  return data.items.every((item) => lots.has(item.lot_id));
 }
 
 export function reportDays(data: Snapshot) {
@@ -84,30 +101,55 @@ export function resolveReportRange(
 }
 
 export type FinancialFigures = ReturnType<typeof financialFigures>;
-export type ReportMonth = ReturnType<typeof reportMonths>[number] & { figures: FinancialFigures };
+type DatedFigures = ReturnType<typeof datedFigures>;
+export type ReportMonth = ReturnType<typeof reportMonths>[number] & { figures: DatedFigures };
+export type PlatformFigures = {
+  channel: string | null;
+  figures: Pick<
+    DatedFigures,
+    'gross' | 'revenueReversed' | 'salesAfterReversals' | 'costOfSales' | 'sellingCosts' | 'profit'
+  >;
+};
+
+const emptyFigures = datedFigures(summarizeFlow(emptyFlow()));
 
 export function periodReport(data: Snapshot, range: ReportRange) {
+  const error = reportRangeError(range);
+  if (error) throw new RangeError(error);
   const { start, end } = range;
-  const activity = reportDays(data).filter((day) => inRange(day, start, end));
-  const activeMonths = new Set(activity.map((day) => day.slice(0, 7)));
-  const empty = financialFigures(
-    totals({ ...data, lots: [], items: [], sales: [], lines: [], expenses: [] }),
-  );
-  const months: ReportMonth[] = reportMonths(start, end).map((month) => ({
-    ...month,
-    figures: activeMonths.has(month.key.slice(0, 7))
-      ? financialFigures(totals(data, month.start, month.end))
-      : empty,
-  }));
+  const calendar = reportMonths(start, end);
+  const monthKeys = new Set(calendar.map((month) => month.key));
+  const report = account(data, start, end, (day) => {
+    const key = day.slice(0, 7) + '-01';
+    if (monthKeys.has(key)) return key;
+    // Legacy malformed dates may still pass the canonical lexical range check.
+    // Assign them to the preceding month so they reconcile without changing period totals.
+    let low = 0;
+    let high = calendar.length;
+    while (low + 1 < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (calendar[middle].key <= day) low = middle;
+      else high = middle;
+    }
+    return calendar[low].key;
+  });
+  const months: ReportMonth[] = calendar.map((month) => {
+    const flow = report.months.get(month.key);
+    return { ...month, figures: flow ? datedFigures(summarizeFlow(flow)) : emptyFigures };
+  });
+  const platforms: PlatformFigures[] = [...report.platforms]
+    .sort(([a], [b]) => (a === null ? 1 : b === null ? -1 : a.localeCompare(b, 'en-GB')))
+    .map(([channel, flow]) => ({ channel, figures: datedFigures(summarizeFlow(flow)) }));
   const expenses = data.expenses
     .filter((expense) => inRange(expense.spent_on, start, end))
     .sort(
       (a, b) => b.spent_on.localeCompare(a.spent_on) || b.created_at.localeCompare(a.created_at),
     );
   return {
-    figures: financialFigures(totals(data, start, end)),
+    figures: financialFigures(report.figures),
     months,
+    platforms,
     expenses,
-    hasActivity: activity.length > 0,
+    hasActivity: report.months.size > 0,
   };
 }

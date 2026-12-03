@@ -8,16 +8,18 @@ import {
   periodReport,
   reportDays,
   reportPresets,
+  reportRangeError,
   reportTaxYears,
   resolveReportRange,
-  validReportRange,
   type FinancialFigures,
   type ReportMonth,
   type ReportPeriod,
   type ReportRange,
 } from '@/lib/reporting';
-import type { Snapshot } from '@/lib/types';
+import { stockAge } from '@/lib/stock-age';
+import type { Item, Snapshot } from '@/lib/types';
 import ReportChart, { MonthPager, netMovement, REPORT_MONTHS_PER_PAGE } from './report-chart';
+import ReportInsights from './report-insights';
 import styles from './reports.module.css';
 
 const dateLabel = new Intl.DateTimeFormat('en-GB', {
@@ -107,6 +109,7 @@ export default function Reports({
   initialPeriod,
   entry,
   addExpense,
+  openItem,
   notify,
 }: {
   data: Snapshot;
@@ -115,6 +118,7 @@ export default function Reports({
   initialPeriod: ReportPeriod;
   entry: ReportEntry;
   addExpense: () => void;
+  openItem: (item: Item) => void;
   notify: (message: string) => void;
 }) {
   const today = addedDay(new Date().toISOString());
@@ -124,8 +128,10 @@ export default function Reports({
   const periodSelect = useRef<HTMLSelectElement>(null);
   const cashDetails = useRef<HTMLDetailsElement>(null);
   const days = useMemo(() => reportDays(data), [data]);
+  const stock = useMemo(() => stockAge(data, today), [data, today]);
   const { start, end } = resolveReportRange(period, today, days, custom);
-  const valid = validReportRange({ start, end });
+  const rangeError = reportRangeError({ start, end });
+  const valid = rangeError === null;
   const report = useMemo(
     () => (valid ? periodReport(data, { start, end }) : null),
     [data, end, start, valid],
@@ -146,8 +152,8 @@ export default function Reports({
   }, [entry]);
 
   function exportFile(kind: ReportExport) {
-    if (!valid) return;
-    const content = reportCSV(data, kind, { start, end });
+    if (!report) return;
+    const content = reportCSV(data, kind, { start, end }, report);
     const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8;' }));
     const link = document.createElement('a');
     link.href = url;
@@ -221,7 +227,7 @@ export default function Reports({
           </div>
         ) : (
           <p role="alert" className={styles.dateError}>
-            Enter valid start and end dates in chronological order.
+            {rangeError}
           </p>
         )}
       </section>
@@ -267,6 +273,13 @@ export default function Reports({
           </div>
         </>
       )}
+
+      <ReportInsights
+        platforms={report?.platforms}
+        stock={stock}
+        stockCost={current.stockCost}
+        openItem={openItem}
+      />
 
       <section className={styles.balances} aria-labelledby="report-balances-title">
         <h2 id="report-balances-title">Current balances</h2>

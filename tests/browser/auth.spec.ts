@@ -1,5 +1,6 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { examplePurchase } from '../../src/app/design-preview/fixtures';
 test.use({ serviceWorkers: 'block' });
 
 // Every Supabase request is intercepted. No real account, email or financial record is touched.
@@ -267,6 +268,26 @@ test('Home and Reports hide previous figures while switching and after a failed 
   page,
 }, info) => {
   await fixture(page);
+  await page.route('**/rest/v1/{purchase_lots,inventory_items}?*', async (route) => {
+    const url = new URL(route.request().url());
+    const first = url.searchParams.get('workspace_id') === `eq.${workspaceId}`;
+    const { lot, item } = examplePurchase(
+      first ? 'switch-stock-first' : 'switch-stock-second',
+      first ? 'First synthetic workspace coat' : 'Second synthetic workspace jacket',
+      first ? 1350 : 2750,
+      '2026-10-01',
+      'reserved',
+    );
+    await route.fulfill({
+      json: [
+        {
+          ...(url.pathname.endsWith('/purchase_lots') ? lot : item),
+          workspace_id: first ? workspaceId : invitedWorkspace,
+        },
+      ],
+      headers: { 'access-control-allow-origin': '*' },
+    });
+  });
   let hold = false;
   let fail = false;
   let release = () => {};
@@ -318,7 +339,13 @@ test('Home and Reports hide previous figures while switching and after a failed 
   };
   await openReports();
   const report = page.getByRole('region', { name: 'Period summary' });
+  const insights = page.getByRole('region', { name: 'Business insights' });
+  const stock = insights.locator('details').filter({
+    has: page.getByText('Current stock insights', { exact: true }),
+  });
   await expect(report.getByRole('definition').last()).toHaveText('−£22.00');
+  await stock.locator(':scope > summary').click();
+  await expect(stock.getByRole('definition')).toHaveText(['1', '£27.50']);
   if (info.project.name !== 'desktop') await settings(page, info);
   hold = true;
   fail = true;
@@ -328,11 +355,14 @@ test('Home and Reports hide previous figures while switching and after a failed 
   await expect(page.getByRole('heading', { name: 'Switching workspace' })).toBeVisible();
   await expect(profit).toHaveCount(0);
   await expect(report).toHaveCount(0);
+  await expect(insights).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Monthly financial summary/ })).toHaveCount(0);
   await expect(page.getByText('−£22.00', { exact: true })).toHaveCount(0);
   release();
   await expect(page.getByRole('heading', { name: 'Workspace unavailable' })).toBeVisible();
   await expect(profit).toHaveCount(0);
   await expect(report).toHaveCount(0);
+  await expect(insights).toHaveCount(0);
   hold = false;
   fail = false;
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
@@ -340,6 +370,8 @@ test('Home and Reports hide previous figures while switching and after a failed 
   await expect(page.getByText('−£22.00', { exact: true })).toHaveCount(0);
   await openReports();
   await expect(report.getByRole('definition').last()).toHaveText('−£11.00');
+  await stock.locator(':scope > summary').click();
+  await expect(stock.getByRole('definition')).toHaveText(['1', '£13.50']);
 });
 
 test('signing out clears private account state in another open tab', async ({

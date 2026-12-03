@@ -1,5 +1,5 @@
 import type { Snapshot, SaleLine } from './types';
-import { activeInventory } from './inventory';
+import { activeInventory, unsoldItems } from './inventory';
 export const MAX_PENCE = 100_000_000;
 export function pence(value: string, maximum = MAX_PENCE): number {
   if (!/^\d{1,7}(\.\d{1,2})?$/.test(value.trim()))
@@ -89,64 +89,126 @@ export function reportMonths(start: string, end: string) {
     };
   });
 }
-export function totals(data: Snapshot, start = '0000-01-01', end = '9999-12-31') {
-  data = activeInventory(data);
-  const sales = new Map(data.sales.map((sale) => [sale.id, sale]));
-  const allLines = data.lines.filter((l) =>
-    inRange(sales.get(l.sale_id)?.sold_on ?? null, start, end),
-  );
-  const reversals = data.lines.filter((l) => {
-    const sale = sales.get(l.sale_id);
-    return sale && sale.state !== 'completed' && inRange(sale.reversed_on, start, end);
-  });
-  const lots = data.lots.filter((l) => inRange(l.purchased_on, start, end));
-  const expenses = data.expenses
-    .filter((e) => inRange(e.spent_on, start, end))
-    .reduce((a, e) => a + e.amount_pence, 0);
-  const purchaseSpending = lots.reduce((a, l) => a + l.purchase_pence + l.additional_pence, 0);
-  // Fees are withheld from payouts. Shipping, packaging and other costs are paid on sale date.
-  const sellingPaid = allLines.reduce((a, l) => a + costs(l) - l.fees_pence, 0);
-  const receipts = data.lines
-    .filter((l) => inRange(sales.get(l.sale_id)?.payout_on ?? null, start, end))
-    .reduce((a, l) => a + l.gross_pence - l.fees_pence, 0);
-  const refunds = data.lines
-    .filter((line) => {
-      const sale = sales.get(line.sale_id);
-      return sale?.state === 'refunded' && inRange(sale.reversed_on, start, end);
-    })
-    .reduce((a, l) => a + l.gross_pence, 0);
-  const stock = data.items.filter((i) => !['sold', 'archived'].includes(i.status));
-  const available = stock.filter((i) => ['in_stock', 'listed', 'returned'].includes(i.status));
+export function emptyFlow() {
   return {
-    gross: allLines.reduce((a, l) => a + l.gross_pence, 0),
-    revenueReversed: reversals.reduce((a, l) => a + l.gross_pence, 0),
-    profit:
-      allLines.reduce((a, l) => a + profit(l), 0) -
-      reversals.reduce((a, l) => a + l.gross_pence - l.cost_pence, 0),
-    sold: allLines.length - reversals.length,
-    available: available.length,
-    stockCost: stock.reduce((a, i) => a + i.cost_pence, 0),
-    archivedCost: data.items
-      .filter((i) => i.status === 'archived')
-      .reduce((a, i) => a + i.cost_pence, 0),
-    purchaseSpending,
-    sellingCosts: allLines.reduce((a, l) => a + costs(l), 0),
-    costOfSales:
-      allLines.reduce((a, l) => a + l.cost_pence, 0) -
-      reversals.reduce((a, l) => a + l.cost_pence, 0),
-    expenses,
-    invested: purchaseSpending + sellingPaid + expenses,
-    receipts,
-    refunds,
-    recovered: receipts - refunds,
-    cash: receipts - refunds - purchaseSpending - sellingPaid - expenses,
-    unpaid: data.lines
-      .filter((l) => {
-        const sale = sales.get(l.sale_id);
-        return sale?.state === 'completed' && !sale.payout_on;
-      })
-      .reduce((a, l) => a + l.gross_pence - l.fees_pence, 0),
+    gross: 0,
+    revenueReversed: 0,
+    sold: 0,
+    purchaseSpending: 0,
+    sellingCosts: 0,
+    sellingPaid: 0,
+    costOfSales: 0,
+    expenses: 0,
+    receipts: 0,
+    refunds: 0,
   };
+}
+
+type Flow = ReturnType<typeof emptyFlow>;
+
+export function summarizeFlow({ sellingPaid, ...flow }: Flow) {
+  const invested = flow.purchaseSpending + sellingPaid + flow.expenses;
+  const recovered = flow.receipts - flow.refunds;
+  return {
+    ...flow,
+    profit: flow.gross - flow.revenueReversed - flow.costOfSales - flow.sellingCosts,
+    invested,
+    recovered,
+    cash: recovered - invested,
+  };
+}
+
+function flowFor<Key>(groups: Map<Key, Flow>, key: Key) {
+  const existing = groups.get(key);
+  if (existing) return existing;
+  const flow = emptyFlow();
+  groups.set(key, flow);
+  return flow;
+}
+
+// Apply each dated entry to the period and, for Reports, to its month and sale channel.
+export function account(
+  snapshot: Snapshot,
+  start: string,
+  end: string,
+  monthFor?: (day: string) => string,
+) {
+  const data = activeInventory(snapshot);
+  const sales = new Map(data.sales.map((sale) => [sale.id, sale]));
+  const period = emptyFlow();
+  const months = new Map<string, Flow>();
+  const platforms = new Map<string | null, Flow>();
+  let unpaid = 0;
+
+  function book(day: string | null, apply: (flow: Flow) => void, channel?: string | null) {
+    if (!day || !inRange(day, start, end)) return;
+    apply(period);
+    if (!monthFor) return;
+    apply(flowFor(months, monthFor(day)));
+    if (channel !== undefined) apply(flowFor(platforms, channel));
+  }
+
+  for (const lot of data.lots)
+    book(lot.purchased_on, (flow) => {
+      flow.purchaseSpending += lot.purchase_pence + lot.additional_pence;
+    });
+  for (const expense of data.expenses)
+    book(expense.spent_on, (flow) => {
+      flow.expenses += expense.amount_pence;
+    });
+  for (const line of data.lines) {
+    const sale = sales.get(line.sale_id);
+    if (!sale) continue;
+    const channel = sale.channel?.trim() ? sale.channel : null;
+    const direct = costs(line);
+    const payout = line.gross_pence - line.fees_pence;
+    book(
+      sale.sold_on,
+      (flow) => {
+        flow.gross += line.gross_pence;
+        flow.costOfSales += line.cost_pence;
+        flow.sellingCosts += direct;
+        flow.sellingPaid += direct - line.fees_pence;
+        flow.sold++;
+      },
+      channel,
+    );
+    if (sale.state !== 'completed') {
+      book(
+        sale.reversed_on,
+        (flow) => {
+          flow.revenueReversed += line.gross_pence;
+          flow.costOfSales -= line.cost_pence;
+          flow.sold--;
+          if (sale.state === 'refunded') flow.refunds += line.gross_pence;
+        },
+        channel,
+      );
+    }
+    book(sale.payout_on, (flow) => {
+      flow.receipts += payout;
+    });
+    if (sale.state === 'completed' && !sale.payout_on) unpaid += payout;
+  }
+
+  const stock = unsoldItems(data.items);
+  return {
+    figures: {
+      ...summarizeFlow(period),
+      available: stock.filter((i) => ['in_stock', 'listed', 'returned'].includes(i.status)).length,
+      stockCost: stock.reduce((sum, item) => sum + item.cost_pence, 0),
+      archivedCost: data.items
+        .filter((item) => item.status === 'archived')
+        .reduce((sum, item) => sum + item.cost_pence, 0),
+      unpaid,
+    },
+    months,
+    platforms,
+  };
+}
+
+export function totals(data: Snapshot, start = '0000-01-01', end = '9999-12-31') {
+  return account(data, start, end).figures;
 }
 export function csv(headers: string[], rows: (string | number | null)[][]): string {
   const cell = (x: string | number | null) => {

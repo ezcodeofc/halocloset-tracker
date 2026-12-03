@@ -436,7 +436,7 @@
   border-bottom: 1px solid var(--line);
 }
 
-.disclosures details[open] summary > svg {
+.disclosures details[open] > summary > svg {
   rotate: 180deg;
 }
 
@@ -468,6 +468,148 @@
   max-width: 44vw;
   text-align: right;
   overflow-wrap: anywhere;
+}
+
+.insightBody {
+  display: grid;
+  gap: 10px;
+  padding: 0 0 12px;
+}
+
+.insightRows details:last-child,
+.ageBands details {
+  border-bottom: 0;
+}
+
+.insightRows summary,
+.ageBands summary {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.insightRows details {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+}
+
+.platformRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.platformRow > strong {
+  grid-column: 1 / -1;
+}
+
+.platformRow b {
+  display: block;
+}
+
+.platformRow b[data-negative='true'] {
+  color: var(--error-ink);
+}
+
+.stockSummary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+}
+
+.stockSummary dt,
+.ageEmpty small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.stockSummary dd {
+  margin: 2px 0 0;
+  color: color-mix(in srgb, var(--green) 82%, var(--ink));
+  font-size: 18px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ageBands,
+.ageItems ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.ageBands > li {
+  border-top: 1px solid var(--line);
+}
+
+.ageBands summary,
+.ageEmpty {
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) 16px;
+}
+
+.ageEmpty {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 1px;
+  min-height: 50px;
+  font-size: 14px;
+}
+
+.ageEmpty small {
+  display: block;
+  font-size: 11px;
+}
+
+.ageBands b,
+.ageItems b {
+  text-align: right;
+  max-width: 38vw;
+  overflow-wrap: anywhere;
+}
+
+.ageItems {
+  padding: 0 8px;
+  background: var(--surface-soft);
+  border-radius: 9px;
+  margin-bottom: 8px;
+}
+
+.ageItems li + li {
+  border-top: 1px solid var(--line);
+}
+
+.ageItems li button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 4px;
+  overflow-wrap: anywhere;
+}
+
+.ageItems button {
+  min-height: 44px;
+  color: var(--blue);
+  background: transparent;
+  font-size: 13px;
+}
+
+.agePager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .expenseList {
@@ -554,6 +696,15 @@
   .summaries {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 32px;
+  }
+
+  .platformRow {
+    grid-template-columns: minmax(0, 1fr) minmax(100px, 22%) minmax(110px, 22%);
+  }
+
+  .platformRow > strong {
+    grid-column: auto;
+    align-self: center;
   }
 
   .balances {

@@ -1,6 +1,6 @@
 import { csv, inRange, profit } from './money';
 import { activeInventory } from './inventory';
-import { saleReportDates, type ReportRange } from './reporting';
+import { periodReport, saleReportDates, type ReportMonth, type ReportRange } from './reporting';
 import type { Snapshot } from './types';
 
 export const reportExports = {
@@ -8,11 +8,61 @@ export const reportExports = {
   purchases: { label: 'Purchases', detail: 'Purchase and acquisition costs, once per lot' },
   sales: { label: 'Sales', detail: 'Sales, payouts or reversals dated in the period' },
   expenses: { label: 'Expenses', detail: 'General expenses paid in the period' },
+  'monthly-summary': {
+    label: 'Monthly financial summary',
+    detail: 'Sales, profit and cash movement for each month in the selected period',
+  },
 } as const;
 
 export type ReportExport = keyof typeof reportExports;
 
-export function reportCSV(records: Snapshot, kind: ReportExport, { start, end }: ReportRange) {
+const monthlyColumns = [
+  ['sales_before_refunds_gbp', 'gross'],
+  ['refunds_and_cancellations_gbp', 'revenueReversed'],
+  ['total_sales_gbp', 'salesAfterReversals'],
+  ['cost_of_items_sold_gbp', 'costOfSales'],
+  ['marketplace_fees_gbp', 'platformFees'],
+  ['other_selling_costs_gbp', 'otherSellingCosts'],
+  ['profit_on_sold_items_gbp', 'profit'],
+  ['general_business_expenses_gbp', 'expenses'],
+  ['overall_profit_gbp', 'profitAfterExpenses'],
+  ['money_spent_on_stock_gbp', 'purchaseSpending'],
+  ['money_spent_in_total_gbp', 'invested'],
+  ['money_received_gbp', 'recovered'],
+  ['net_cash_movement_gbp', 'cash'],
+] as const;
+
+function exactPounds(pence: number) {
+  const absolute = Math.abs(pence);
+  return (
+    (pence < 0 ? '-' : '') +
+    Math.floor(absolute / 100) +
+    '.' +
+    String(absolute % 100).padStart(2, '0')
+  );
+}
+
+function monthlyReportCSV(months: ReportMonth[]) {
+  return csv(
+    ['month', 'period_start', 'period_end', ...monthlyColumns.map(([header]) => header)],
+    months.map(({ key, start, end, figures }) => [
+      key.slice(0, 7),
+      start,
+      end,
+      ...monthlyColumns.map(([, field]) => exactPounds(figures[field])),
+    ]),
+  );
+}
+
+export function reportCSV(
+  records: Snapshot,
+  kind: ReportExport,
+  { start, end }: ReportRange,
+  report?: ReturnType<typeof periodReport>,
+) {
+  if (kind === 'monthly-summary') {
+    return monthlyReportCSV((report ?? periodReport(records, { start, end })).months);
+  }
   const data = activeInventory(records);
   const pounds = (n: number) => (n / 100).toFixed(2);
   const included = (date: string | null) => inRange(date, start, end);

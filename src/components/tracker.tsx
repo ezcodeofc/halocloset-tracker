@@ -36,7 +36,11 @@ import type { Snapshot, Workspace, Lot } from '@/lib/types';
 import { gbp, totals, profit, taxYearFor } from '@/lib/money';
 import { financialFigures } from '@/lib/overview';
 import { addedDay } from '@/lib/stock-dates';
-import { hasCompleteSaleRecords, type ReportPeriod } from '@/lib/reporting';
+import {
+  hasCompletePurchaseRecords,
+  hasCompleteSaleRecords,
+  type ReportPeriod,
+} from '@/lib/reporting';
 import RecordForm, { type FormKind, labelStatus } from './forms';
 import { ItemPhoto } from './visuals';
 import Reports from './reports';
@@ -709,7 +713,15 @@ export default function Tracker() {
       </main>
     );
   const t = totals(data);
-  const reportsAvailable = tab === 'reports' && !busy && hasCompleteSaleRecords(data);
+  const reportError =
+    tab === 'reports' && !busy && records
+      ? !hasCompletePurchaseRecords(records)
+        ? 'Some purchase records could not be loaded.'
+        : !hasCompleteSaleRecords(data)
+          ? 'Some sale records could not be loaded.'
+          : null
+      : null;
+  const reportsAvailable = tab === 'reports' && !busy && !reportError;
   const purchaseCards = data.lots.filter((l) =>
     l.title.toLowerCase().includes(search.toLowerCase()),
   );
@@ -1121,15 +1133,14 @@ export default function Tracker() {
               initialPeriod={reportPeriod}
               entry={reportEntry}
               addExpense={() => openForm({ kind: 'expense' })}
+              openItem={(item) => openForm({ kind: 'edit', item })}
               notify={setNotice}
             />
           )}
-          {tab === 'reports' && !busy && !reportsAvailable && (
+          {reportError && (
             <section className="panel">
               <h2>Reports unavailable</h2>
-              <p role="alert">
-                Some sale records could not be loaded. Reload your workspace to try again.
-              </p>
+              <p role="alert">{reportError} Reload your workspace to try again.</p>
               <button
                 className="secondary"
                 type="button"

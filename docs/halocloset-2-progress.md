@@ -14,7 +14,8 @@ The canonical private repository is [ezcodeofc/halocloset-tracker](https://githu
 | 4A.1 · Mobile Stock refinement   | Approved         | `ezcodeofc/halocloset-2-stock` · `01bb8e992900d87777636d9e353090e3030b4aff`   | PR [#3](https://github.com/ezcodeofc/halocloset-tracker/pull/3)         |
 | 4B · Sales                       | Approved         | `ezcodeofc/halocloset-2-sales` · `0059fd795861125394ae07e1ef35f2d0dcc213b1`   | PR [#4](https://github.com/ezcodeofc/halocloset-tracker/pull/4) → Stock |
 | 4C · More, Expenses and Settings | Approved         | `ezcodeofc/halocloset-2-more` · `10bd35d31dd069fd46292cc5830816fdf735de79`    | PR [#5](https://github.com/ezcodeofc/halocloset-tracker/pull/5) → Sales |
-| 5A · Financial Reports           | Ready for review | `ezcodeofc/halocloset-2-reports` · `263ac562082794ea07d0e13c41e3f8ccc50ca07d` | [Reports review](phase-5a-reports.md) → More                            |
+| 5A · Financial Reports           | Approved         | `ezcodeofc/halocloset-2-reports` · `cbb22ce2cedcd83ec5e99b2fa229474362b6122f` | PR [#6](https://github.com/ezcodeofc/halocloset-tracker/pull/6) → More  |
+| 5B · Business Insights           | Ready for review | `ezcodeofc/halocloset-2-insights` · stacked on the approved 5A commit         | [Business Insights review](phase-5b-insights.md) → Reports              |
 
 ## Financial definitions
 
@@ -45,4 +46,5 @@ The approved fixture is £1,600 sales, £885 sold-item profit, £850 overall pro
 - Connected private Storage upload and signed-link acceptance against an authorised isolated project with synthetic workspaces. Production deployments, database migrations, permissions and live-data checks require separate approval for the named target and scope.
 - Expense editing, deletion, categorisation and receipts are possible later additions. Paid dates and manual entries drive current expense reports.
 - Phase 5A gives Reports one inclusive date range for monthly Profit, Sales, Spending and Received, period totals, expense history and exports. Current stock and payout balances follow the workspace independently. [Reports design and validation](phase-5a-reports.md)
-- Phase 5B follows Phase 5A review and includes the deferred monthly summary CSV. Other analytics, Self Assessment, tax adjustments, filing and marketplace statement reconciliation require separate specifications.
+- Phase 5B adds period sales and sold-item profit by platform, current stock age by purchase date and the monthly financial summary CSV. [Business Insights design and validation](phase-5b-insights.md)
+- Phase 6 Self Assessment follows Phase 5B review. Tax adjustments, filing and marketplace statement reconciliation require separate specifications.
