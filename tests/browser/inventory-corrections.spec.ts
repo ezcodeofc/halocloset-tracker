@@ -73,9 +73,9 @@ for (const appearance of ['light', 'dark']) {
     await expect(dialog).not.toBeVisible();
     await expect(page.locator('.item-prices')).toContainText('£9.25');
     await go(page, info, 'Home');
-    await expect(page.locator('.home-money').first().locator(':scope > strong')).toHaveText(
-      '£9.25',
-    );
+    await expect(
+      page.getByRole('region', { name: 'Spending', exact: true }).getByRole('definition').first(),
+    ).toHaveText('£9.25');
     await go(page, info, 'Sales');
     const cash = page.getByRole('region', { name: 'Overall cash position' });
     await expect(cash.locator(':scope > strong')).toHaveText('-£9.25');
@@ -107,9 +107,9 @@ for (const appearance of ['light', 'dark']) {
     await expect(dialog).not.toBeVisible();
     await expect(page.locator('.item-card')).toHaveCount(0);
     await go(page, info, 'Home');
-    await expect(page.locator('.home-money').first().locator(':scope > strong')).toHaveText(
-      '£0.00',
-    );
+    await expect(
+      page.getByRole('region', { name: 'Spending', exact: true }).getByRole('definition').first(),
+    ).toHaveText('£0.00');
     const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), DEMO_KEY);
     expect(saved.items).toHaveLength(1);
     expect(saved.lots[0].void_reason).toBe('Duplicate');
@@ -172,7 +172,9 @@ test('archive leaves purchase spending and cash unchanged and stays in exports',
   await expect(page.locator('.item-card')).toHaveCount(1);
   await expect(page.locator('.status-archived')).toBeVisible();
   await go(page, info, 'Home');
-  await expect(page.locator('.home-money').first().locator(':scope > strong')).toHaveText('£11.25');
+  await expect(
+    page.getByRole('region', { name: 'Spending', exact: true }).getByRole('definition').first(),
+  ).toHaveText('£11.25');
   await go(page, info, 'Sales');
   await expect(
     page.getByRole('region', { name: 'Overall cash position' }).locator(':scope > strong'),

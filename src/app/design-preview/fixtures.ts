@@ -1,4 +1,5 @@
-import { taxYear, totals } from '@/lib/money';
+import { taxYear } from '@/lib/money';
+export { overviewFigures as overview } from '@/lib/overview';
 import type { Item, Lot, Sale, Snapshot } from '@/lib/types';
 
 export const scenarios = {
@@ -201,19 +202,6 @@ export function exampleSnapshot(scenario: AvailableScenario): Snapshot {
               created_at: '2026-11-16T12:00:00Z',
             },
           ],
-  };
-}
-
-export function overview(data: Snapshot) {
-  const summary = totals(data);
-  const otherSellingCosts = summary.invested - summary.purchaseSpending - summary.expenses;
-  return {
-    ...summary,
-    salesAfterReversals: summary.gross - summary.revenueReversed,
-    profitAfterExpenses: summary.profit - summary.expenses,
-    netPayouts: summary.recovered + summary.unpaid,
-    otherSellingCosts,
-    platformFees: summary.sellingCosts - otherSellingCosts,
   };
 }
 

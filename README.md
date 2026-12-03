@@ -23,6 +23,8 @@ With `npm run dev` running, open [the design preview](http://localhost:3000/desi
 
 See the [Phase 2 design review](docs/phase-2-design-preview.md) for the tracker audit and design system, and the [Phase 2.1 review](docs/phase-2.1-financial-clarity.md) for the proposed financial labels and feature-preservation checklist.
 
+See the [Phase 3 Home review](docs/phase-3-home.md) for the actual dashboard, reconciliation and test coverage.
+
 ### Optional development Supabase project
 
 Copy `.env.example` to `.env.local` with `cp .env.example .env.local` on macOS or Linux, or `Copy-Item .env.example .env.local` in PowerShell. Enter the URL and publishable key from a dedicated development Supabase project. Obtain credentials directly from its dashboard on the new device, or retrieve them from your password manager. Keep administrative credentials, service-role keys and database passwords in the password manager. The browser receives `NEXT_PUBLIC_` values and the app only needs the publishable client key.

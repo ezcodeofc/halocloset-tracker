@@ -61,7 +61,7 @@ const nav = [
   { id: 'more', label: 'More', icon: MoreHorizontal },
 ] as const;
 const pageTitles: Record<Tab, string> = {
-  overview: 'Your closet, in control.',
+  overview: 'Overview',
   inventory: 'Your stock',
   sales: 'Your sales',
   more: 'A little more',
@@ -187,6 +187,8 @@ export default function Tracker() {
     [search, setSearch] = useState(''),
     [payoutFilter, setPayoutFilter] = useState<'awaiting' | 'all'>('awaiting'),
     [year, setYear] = useState(Number(today().slice(0, 4))),
+    [reportPeriod, setReportPeriod] = useState('year'),
+    [reportEntry, setReportEntry] = useState<'dates' | 'chart' | null>(null),
     [start, setStart] = useState(`${today().slice(0, 4)}-01-01`),
     [end, setEnd] = useState(today().slice(0, 4) + '-12-31'),
     [invitations, setInvitations] = useState<{ id: string; workspace_id: string }[]>([]),
@@ -196,11 +198,22 @@ export default function Tracker() {
   const demoActive = useRef(false);
   const activeUser = useRef<string | null>(null);
   const activeWorkspace = useRef<string | undefined>(undefined);
+  const requestedWorkspace = useRef<string | null>(null);
+  const [workspaceSwitch, setWorkspaceSwitch] = useState<{ id: string; error?: string } | null>(
+    null,
+  );
   const [passwordDestination, setPasswordDestination] = useState(false);
+  const workspaceId = data?.workspace.id;
+  useEffect(() => {
+    if (mode === 'app' && tab === 'overview' && workspaceId) window.scrollTo(0, 0);
+  }, [mode, tab, workspaceId]);
   const clearSession = useCallback(() => {
     sessionVersion.current++;
     activeUser.current = null;
     activeWorkspace.current = undefined;
+    requestedWorkspace.current = null;
+    setWorkspaceSwitch(null);
+    setBusy(false);
     setData(null);
     setWorkspaces([]);
     setInvitations([]);
@@ -261,10 +274,32 @@ export default function Tracker() {
       if (ws.length) {
         const workspace =
           ws.find((w) => w.id === (preferredWorkspace ?? activeWorkspace.current)) ?? ws[0];
-        const next = await loadSnapshot(workspace);
+        const switching =
+          activeWorkspace.current !== undefined && workspace.id !== activeWorkspace.current;
+        if (switching) {
+          requestedWorkspace.current = workspace.id;
+          setWorkspaceSwitch({ id: workspace.id });
+        }
+        let next: Snapshot;
+        try {
+          next = await loadSnapshot(workspace);
+        } catch (error) {
+          if (!switching) throw error;
+          if (version === sessionVersion.current)
+            setWorkspaceSwitch({
+              id: workspace.id,
+              error: error instanceof Error ? error.message : 'Workspace could not load.',
+            });
+          return;
+        }
         if (version !== sessionVersion.current || demoActive.current) return;
         activeWorkspace.current = workspace.id;
         setData(next);
+        if (switching) {
+          requestedWorkspace.current = null;
+          setWorkspaceSwitch(null);
+          setTab('overview');
+        }
         setMode('app');
       } else {
         setData(null);
@@ -311,7 +346,7 @@ export default function Tracker() {
       }
     });
     const focus = () => {
-      if (!demoActive.current)
+      if (!demoActive.current && !requestedWorkspace.current)
         void init().catch((e) => {
           clearSession();
           setError(e.message);
@@ -430,19 +465,32 @@ export default function Tracker() {
   }
   async function changeWorkspace(id: string) {
     const version = ++sessionVersion.current;
+    requestedWorkspace.current = id;
+    setWorkspaceSwitch({ id });
     setBusy(true);
+    setError('');
+    setNotice('');
+    setForm(null);
+    setQuick(null);
     setActiveLot(null);
     try {
-      const w = workspaces.find((w) => w.id === id)!;
+      const w = workspaces.find((w) => w.id === id);
+      if (!w) throw new Error('That workspace is unavailable.');
       const next = await loadSnapshot(w);
       if (version !== sessionVersion.current) return;
       setData(next);
       activeWorkspace.current = w.id;
-      setTab('overview');
+      go('overview');
+      requestedWorkspace.current = null;
+      setWorkspaceSwitch(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Workspace could not load.');
+      if (version === sessionVersion.current)
+        setWorkspaceSwitch({
+          id,
+          error: e instanceof Error ? e.message : 'Workspace could not load.',
+        });
     } finally {
-      setBusy(false);
+      if (version === sessionVersion.current) setBusy(false);
     }
   }
   async function signOut() {
@@ -470,9 +518,32 @@ export default function Tracker() {
   }
   function go(t: Tab) {
     setTab(t);
+    setReportEntry(null);
     if (t === 'sales') setPayoutFilter('awaiting');
     setSearch('');
     setActiveLot(null);
+  }
+  function chooseReportPeriod(period: string) {
+    setReportPeriod(period);
+    const date = today();
+    if (period.startsWith('tax:')) {
+      const range = taxYear(Number(period.slice(4)));
+      setStart(range.start);
+      setEnd(range.end);
+    } else if (period === 'month') {
+      setStart(`${date.slice(0, 7)}-01`);
+      setEnd(date);
+    } else if (period === 'year') {
+      setStart(`${date.slice(0, 4)}-01-01`);
+      setEnd(`${date.slice(0, 4)}-12-31`);
+    }
+  }
+  function openHomeReports(entry: 'dates' | 'chart') {
+    go('reports');
+    window.scrollTo(0, 0);
+    setReportEntry(entry);
+    chooseReportPeriod(entry === 'dates' ? `tax:${taxYearFor(today())}` : 'month');
+    if (entry === 'chart') setYear(Number(today().slice(0, 4)));
   }
   function resetDemo(sample: boolean) {
     try {
@@ -499,6 +570,38 @@ export default function Tracker() {
       ))}
     </div>
   );
+  if (workspaceSwitch)
+    return (
+      <main className="auth-page">
+        <Wordmark />
+        <h1>{workspaceSwitch.error ? 'Workspace unavailable' : 'Switching workspace'}</h1>
+        {workspaceSwitch.error ? (
+          <>
+            <p role="alert">{workspaceSwitch.error}</p>
+            <button className="primary" onClick={() => void changeWorkspace(workspaceSwitch.id)}>
+              Retry
+            </button>
+            {workspaces.some((workspace) => workspace.id === activeWorkspace.current) ? (
+              <button
+                className="secondary"
+                onClick={() => {
+                  requestedWorkspace.current = null;
+                  setWorkspaceSwitch(null);
+                }}
+              >
+                Return to previous workspace
+              </button>
+            ) : (
+              <button className="secondary" onClick={() => void signOut()}>
+                Sign out
+              </button>
+            )}
+          </>
+        ) : (
+          <p role="status">Loading the selected workspace…</p>
+        )}
+      </main>
+    );
   if (mode === 'loading')
     return (
       <main className="auth-page">
@@ -800,7 +903,7 @@ export default function Tracker() {
     return { items, t: totals(subset) };
   }
   return (
-    <div className="app-shell">
+    <div className={`app-shell${tab === 'overview' ? ' overview-screen' : ''}`}>
       <aside className="sidebar">
         <Wordmark />
         <div className="workspace-switch">
@@ -906,6 +1009,7 @@ export default function Tracker() {
             <div>
               <div className="eyebrow">HALOCLOSET TRACKER</div>
               <h1>{pageTitles[tab]}</h1>
+              {tab === 'overview' && <p>Your business at a glance.</p>}
             </div>
             {tab === 'inventory' && (
               <button className="primary" onClick={() => setQuick('add')}>
@@ -947,6 +1051,7 @@ export default function Tracker() {
           )}
           {tab === 'overview' && (
             <Home
+              key={data.workspace.id}
               data={data}
               add={() => setQuick('add')}
               sell={() => setQuick('sale')}
@@ -958,6 +1063,12 @@ export default function Tracker() {
                 setActiveLot(lot);
               }}
               expenses={() => go('expenses')}
+              history={() => openHomeReports('chart')}
+              annualReports={() => openHomeReports('dates')}
+              retry={() => {
+                if (demo) window.location.reload();
+                else void changeWorkspace(data.workspace.id);
+              }}
             />
           )}
           {tab === 'inventory' && (
@@ -1298,7 +1409,7 @@ export default function Tracker() {
                   icon={<ArrowUpRight size={19} />}
                 />
               </section>
-              <details className="detail-section">
+              <details className="detail-section" open={reportEntry === 'dates' ? true : undefined}>
                 <summary>Date range & UK tax year</summary>
                 <div>
                   {' '}
@@ -1307,22 +1418,8 @@ export default function Tracker() {
                       <span>Summary period</span>
                       <select
                         aria-label="Report period"
-                        defaultValue="year"
-                        onChange={(e) => {
-                          const value = e.target.value;
-                          if (value === 'custom') return;
-                          if (value.startsWith('tax:')) {
-                            const range = taxYear(Number(value.slice(4)));
-                            setStart(range.start);
-                            setEnd(range.end);
-                          } else if (value === 'month') {
-                            setStart(today().slice(0, 7) + '-01');
-                            setEnd(today());
-                          } else {
-                            setStart(today().slice(0, 4) + '-01-01');
-                            setEnd(today().slice(0, 4) + '-12-31');
-                          }
-                        }}
+                        value={reportPeriod}
+                        onChange={(e) => chooseReportPeriod(e.target.value)}
                       >
                         <option value="year">Current calendar year</option>
                         <option value="month">Current month</option>
@@ -1340,7 +1437,10 @@ export default function Tracker() {
                         type="date"
                         aria-label="Report start"
                         value={start}
-                        onChange={(e) => setStart(e.target.value)}
+                        onChange={(e) => {
+                          setReportPeriod('custom');
+                          setStart(e.target.value);
+                        }}
                       />
                     </label>
                     <label className="field">
@@ -1349,7 +1449,10 @@ export default function Tracker() {
                         type="date"
                         aria-label="Report end"
                         value={end}
-                        onChange={(e) => setEnd(e.target.value)}
+                        onChange={(e) => {
+                          setReportPeriod('custom');
+                          setEnd(e.target.value);
+                        }}
                       />
                     </label>
                   </section>
@@ -1360,7 +1463,7 @@ export default function Tracker() {
                   )}
                 </div>
               </details>
-              <details className="detail-section">
+              <details className="detail-section" open={reportEntry === 'chart' ? true : undefined}>
                 <summary>Monthly chart</summary>
                 <div className="panel chart-panel">
                   <div className="panel-heading">

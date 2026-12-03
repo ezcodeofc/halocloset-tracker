@@ -171,9 +171,9 @@ test('password login, persisted cookie session, account change and logout', asyn
 }, info) => {
   const calls = await fixture(page);
   await login(page);
-  await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   await settings(page, info);
   await page.getByRole('button', { name: 'Set or change password' }).click();
   await page.getByLabel('New password', { exact: true }).fill('another fixture password');
@@ -215,7 +215,7 @@ test('new user creates her own workspace; existing user accepts invitation into 
   await expect(page.getByRole('heading', { name: 'Make this space yours.' })).toBeVisible();
   await page.getByLabel('Business name').fill('Friend HaloCloset');
   await page.getByRole('button', { name: 'Create workspace', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   await settings(page, info);
   await page.getByRole('button', { name: 'Accept invitation' }).click();
   await expect(page.getByLabel('Switch workspace')).toHaveValue(invitedWorkspace);
@@ -234,7 +234,7 @@ test('workspace switch reloads the selected workspace in both directions', async
   );
   await fixture(page);
   await login(page);
-  await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   await settings(page, info);
   await page.getByRole('button', { name: 'Accept invitation' }).click();
   const workspace = page.getByLabel('Switch workspace');
@@ -252,19 +252,76 @@ test('workspace switch reloads the selected workspace in both directions', async
     await request;
     await expect(workspace).toHaveValue(workspaceIdToLoad);
     await expect(workspace).toBeEnabled();
-    await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   }
 });
+test('Home hides previous balances while switching and after a failed load', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'Workspace switching uses the desktop sidebar.');
+  await fixture(page);
+  let hold = false;
+  let fail = false;
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/rest/v1/expenses?*', async (route) => {
+    const scope = new URL(route.request().url()).searchParams.get('workspace_id');
+    if (scope === `eq.${workspaceId}` && hold) await gate;
+    if (scope === `eq.${workspaceId}` && fail) {
+      await route.fulfill({
+        status: 500,
+        json: { message: 'Synthetic workspace load failed' },
+        headers: { 'access-control-allow-origin': '*' },
+      });
+      return;
+    }
+    await route.fulfill({
+      json: [
+        {
+          id: 'fixture-expense',
+          title: 'Sample expense',
+          spent_on: '2026-11-02',
+          amount_pence: scope === `eq.${workspaceId}` ? 1100 : 2200,
+          created_at: '2026-11-02T12:00:00Z',
+        },
+      ],
+      headers: { 'access-control-allow-origin': '*' },
+    });
+  });
+  const profit = page.getByRole('region', { name: 'Overall profit', exact: true });
+  await login(page);
+  await expect(profit).toContainText('−£11.00');
+  await settings(page, info);
+  await page.getByRole('button', { name: 'Accept invitation' }).click();
+  await expect(profit).toContainText('−£22.00');
+  hold = true;
+  fail = true;
+  await page.getByLabel('Switch workspace').selectOption(workspaceId);
+  await expect(page.getByRole('heading', { name: 'Switching workspace' })).toBeVisible();
+  await expect(profit).toHaveCount(0);
+  await expect(page.getByText('−£22.00', { exact: true })).toHaveCount(0);
+  release();
+  await expect(page.getByRole('heading', { name: 'Workspace unavailable' })).toBeVisible();
+  await expect(profit).toHaveCount(0);
+  hold = false;
+  fail = false;
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(profit).toContainText('−£11.00');
+  await expect(page.getByText('−£22.00', { exact: true })).toHaveCount(0);
+});
+
 test('signing out clears private account state in another open tab', async ({
   page,
   context,
 }, info) => {
   await fixture(page);
   await login(page);
-  await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   const other = await context.newPage();
   await other.goto('/');
-  await expect(other.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+  await expect(other.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   await settings(page, info);
   await page
     .locator('.settings-grid')

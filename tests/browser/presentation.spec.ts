@@ -81,9 +81,9 @@ test('dark presentation covers all screens, details, empty states and shared for
   await accessible(page);
   await page.getByRole('button', { name: 'Explore the local demo' }).click();
   await accessible(page);
-  await page.getByLabel('About Sales after refunds', { exact: true }).click();
+  await page.locator('summary').filter({ hasText: 'Financial breakdown' }).click();
   await accessible(page);
-  await page.getByLabel('About Sales after refunds', { exact: true }).click();
+  await page.locator('summary').filter({ hasText: 'Financial breakdown' }).click();
   await page.screenshot({
     path: `test-results/${info.project.name}-dark-home.png`,
     fullPage: true,
@@ -181,7 +181,7 @@ test('shared overlays are centred, contain scroll, preserve focus and fit notch 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(trigger).toBeFocused();
   expect(await page.evaluate(() => document.body.style.position)).toBe('');
-  expect(await page.evaluate(() => window.scrollY)).toBe(-scrollBefore);
+  expect(await page.evaluate(() => window.scrollY)).toBe(Math.abs(scrollBefore));
   await trigger.click();
   await page.getByRole('button', { name: /^Add Single Item/ }).click();
   await balancedPanel(page);
@@ -276,14 +276,15 @@ test('sales after refunds excludes reversals while profit, actual cash and Repor
     data,
   });
   await page.getByRole('button', { name: 'Explore the local demo' }).click();
-  const sales = page
-    .locator('.home-money')
-    .filter({ has: page.getByRole('heading', { name: 'Sales after refunds', exact: true }) });
-  await expect(sales.locator(':scope > strong')).toHaveText('£40.00');
-  await expect(page.locator('.profit-card > strong')).toHaveText('£26.00');
-  await page.getByRole('button', { name: 'This Month', exact: true }).click();
-  await expect(sales.locator(':scope > strong')).toHaveText('-£80.00');
-  await expect(page.locator('.profit-card > strong')).toHaveText('-£60.00');
+  const sales = page.getByRole('region', { name: 'Sales and profit' });
+  await expect(sales.getByRole('definition')).toHaveText(['£40.00', '£26.00']);
+  await page.getByRole('button', { name: /Monthly activity/ }).click();
+  await page.locator('summary').filter({ hasText: 'Financial detail & CSV exports' }).click();
+  const row = (label: string) =>
+    page.locator('.reconcile-row').filter({ hasText: label }).locator('b');
+  await expect(row('Gross sales dated in the period')).toHaveText('£0.00');
+  await expect(row('Less revenue reversed in the period')).toHaveText('-£80.00');
+  await expect(row('Realised item profit')).toHaveText('-£60.00');
   await nav(page, info).getByRole('button', { name: 'Sales', exact: true }).click();
   await expect(page.locator('.inventory-summary')).toContainText('£40.00 sales after refunds');
   await expect(
@@ -291,6 +292,8 @@ test('sales after refunds excludes reversals while profit, actual cash and Repor
   ).toHaveText('£6.00');
   await nav(page, info).getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: /^Reports/ }).click();
+  await page.locator('summary').filter({ hasText: 'Date range & UK tax year' }).click();
+  await page.getByRole('combobox', { name: 'Report period' }).selectOption('year');
   await expect(
     page.locator('.stat').filter({ hasText: 'Gross sales' }).locator(':scope > strong'),
   ).toHaveText('£120.00');

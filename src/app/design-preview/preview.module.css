@@ -156,8 +156,7 @@
   font-weight: 550;
 }
 
-.previewLabel i,
-.payoutRows i {
+.previewLabel i {
   display: inline-block;
   flex: 0 0 7px;
   width: 7px;
@@ -223,7 +222,6 @@
   color: var(--quiet);
 }
 
-.overviewGrid,
 .taxGrid,
 .stack {
   display: grid;
@@ -266,33 +264,6 @@
   font-size: 13px;
 }
 
-.heroLink {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 44px;
-  margin: 13px 0 -9px;
-  border-top: 1px solid var(--hero-line);
-  color: var(--hero-quiet);
-  text-align: left;
-  font-size: 12px;
-}
-
-.heroLink span:last-child {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--hero-text);
-  font-weight: 600;
-}
-
-.shell .heroLink:focus-visible {
-  outline-color: var(--hero-text);
-  outline-offset: 0;
-}
-
 .surface {
   background: var(--surface);
   border-color: var(--border);
@@ -305,70 +276,6 @@
   padding: var(--card-pad);
 }
 
-.summaryCard {
-  padding: 5px var(--card-pad);
-}
-
-.summaryCard .ledger {
-  margin-top: 0;
-  gap: 0;
-}
-
-.summaryCard .ledger div {
-  align-items: baseline;
-  padding-block: 8px;
-}
-
-.summaryCard .ledger div + div {
-  border-top: 1px solid var(--border);
-}
-
-.summaryCard dt {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.summaryCard dd {
-  font-size: clamp(18px, 4.8vw, 24px);
-  letter-spacing: -0.035em;
-}
-
-.inlineEmpty {
-  margin-block: 0 7px;
-}
-
-.breakdownHeading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  column-gap: 10px;
-  margin-block: 16px 6px;
-}
-
-.breakdownHeading h3 {
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.breakdownHeading span,
-.inlineEmpty {
-  font-size: 12px;
-  color: var(--quiet);
-}
-
-.payoutTrack {
-  display: flex;
-  gap: 3px;
-  overflow: hidden;
-  height: 7px;
-  border-radius: 5px;
-}
-
-.payoutTrack span {
-  flex-basis: 0;
-}
-
 .receivedFill {
   background: var(--sage);
 }
@@ -377,27 +284,12 @@
   background: var(--slate);
 }
 
-.payoutRows {
-  display: grid;
-  gap: 6px;
-  margin-top: 9px;
-  font-size: 13px;
-}
-
-.payoutRows dt {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.payoutRows div,
 .ledger div {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
 }
 
-.payoutRows dd,
 .ledger dd {
   text-align: end;
   font-weight: 620;
@@ -429,44 +321,6 @@
 
 .disclosure[open] > summary > svg {
   transform: rotate(180deg);
-}
-
-.breakdownGrid {
-  display: grid;
-  gap: var(--gap);
-  padding: 0 var(--card-pad) var(--card-pad);
-}
-
-.breakdownGrid section {
-  min-width: 0;
-  padding-top: var(--gap);
-  border-top: 1px solid var(--border);
-}
-
-.breakdownGrid p {
-  margin-top: 9px;
-  font-size: 13px;
-  color: var(--quiet);
-}
-
-.cashSummary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  column-gap: 8px;
-  margin-top: 15px;
-  padding: 11px 12px;
-  border-radius: 10px;
-  background: var(--soft);
-}
-
-.cashSummary strong {
-  font-size: clamp(17px, 4.5vw, 21px);
-}
-
-.cashSummary p {
-  grid-column: 1 / -1;
-  margin-top: 3px;
 }
 
 .rowButton {
@@ -887,7 +741,6 @@
     filter: brightness(0.9);
   }
 
-  .heroLink:hover span:last-child,
   .back:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -920,11 +773,6 @@
 
   .pageHeading p {
     margin-top: 5px;
-  }
-
-  .heroLink {
-    margin-top: 10px;
-    margin-bottom: -12px;
   }
 
   .shell .yearField select {
@@ -982,31 +830,12 @@
     font-size: 16px;
   }
 
-  .overviewGrid,
   .taxGrid {
     grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
   }
 
   .heroAmount {
     margin-block: 9px;
-  }
-
-  .heroLink {
-    margin-top: 23px;
-  }
-
-  .overviewAction {
-    grid-column: 1 / -1;
-  }
-
-  .breakdownGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: calc(2 * var(--gap));
-  }
-
-  .payoutRows {
-    margin-top: 12px;
-    gap: 8px;
   }
 
   .checklistIcon {

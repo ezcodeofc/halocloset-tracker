@@ -160,13 +160,19 @@ for (const appearance of ['light', 'dark'] as const) {
     await page.goto('/');
     await page.getByRole('button', { name: 'Explore the local demo' }).click();
     const nav = navigation(page, info);
-    await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
-    await expect(page.locator('.home-money')).toHaveCount(3);
-    await expect(page.getByText('Overall cash position', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Overall profit' })).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Sales and profit' }).getByRole('definition'),
+    ).toHaveCount(2);
+    await expect(
+      page.getByRole('region', { name: 'Spending', exact: true }).getByRole('definition'),
+    ).toHaveCount(2);
+    await expect(page.getByText('Overall cash position', { exact: true })).toBeHidden();
     await expect(page.locator('.chart')).toHaveCount(0);
-    await page.getByLabel('About Money spent on stock', { exact: true }).click();
+    await page.locator('summary').filter({ hasText: 'Financial breakdown' }).click();
     await noOverflow(page);
-    await page.getByLabel('About Money spent on stock', { exact: true }).click();
+    await page.locator('summary').filter({ hasText: 'Financial breakdown' }).click();
     if (info.project.name !== 'desktop') {
       const targets = await nav.getByRole('button').evaluateAll((buttons) =>
         buttons.map((b) => ({
@@ -342,11 +348,21 @@ test('profit is £60 while received cash position is -£30; unpaid sales never c
   });
   await page.getByRole('button', { name: 'Explore the local demo' }).click();
   const nav = navigation(page, info);
-  await expect(page.locator('.home-money').nth(0).locator(':scope > strong')).toHaveText('£110.00');
-  await expect(page.locator('.home-money').nth(1).locator(':scope > strong')).toHaveText('£80.00');
-  await expect(page.locator('.profit-card > strong')).toHaveText('£60.00');
-  await page.getByRole('button', { name: 'This Month', exact: true }).click();
-  await expect(page.locator('.profit-card > strong')).toHaveText('£60.00');
+  await expect(
+    page.getByRole('region', { name: 'Spending', exact: true }).getByRole('definition').first(),
+  ).toHaveText('£110.00');
+  await expect(
+    page.getByRole('region', { name: 'Sales and profit' }).getByRole('definition').first(),
+  ).toHaveText('£80.00');
+  await expect(page.getByRole('region', { name: 'Overall profit' })).toContainText('£60.00');
+  await page.getByRole('button', { name: /Monthly activity/ }).click();
+  await expect(page.getByText('Sales & sold-item profit', { exact: true })).toBeVisible();
+  await expect(
+    page
+      .locator('.report-stats .stat')
+      .filter({ hasText: 'Profit on sold items' })
+      .locator(':scope > strong'),
+  ).toHaveText('£60.00');
   await nav.getByRole('button', { name: 'Sales', exact: true }).click();
   const cash = page.getByRole('region', { name: 'Overall cash position' });
   await expect(cash.locator(':scope > strong')).toHaveText('-£110.00');
@@ -362,8 +378,8 @@ test('profit is £60 while received cash position is -£30; unpaid sales never c
   await expect(cash.getByText(/isn’t an overall trading loss/)).toBeVisible();
   await noOverflow(page);
   await nav.getByRole('button', { name: 'Home', exact: true }).click();
-  await expect(page.locator('.profit-card > strong')).toHaveText('£60.00');
-  await expect(page.getByText('Overall cash position', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Overall profit' })).toContainText('£60.00');
+  await expect(page.getByText('Overall cash position', { exact: true })).toBeHidden();
 });
 
 test('single item can be saved without a name and includes optional acquisition costs', async ({
@@ -399,7 +415,9 @@ test('single item can be saved without a name and includes optional acquisition 
   await dialog.getByLabel('Brand').fill('Diesel');
   await dialog.getByRole('button', { name: 'Save Item' }).click();
   await expect(dialog).not.toBeVisible();
-  await expect(page.locator('.home-money').first().locator(':scope > strong')).toHaveText('£13.75');
+  await expect(
+    page.getByRole('region', { name: 'Spending', exact: true }).getByRole('definition').first(),
+  ).toHaveText('£13.75');
   await nav.getByRole('button', { name: 'Stock', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Item 1', exact: true })).toBeVisible();
   await expect(page.getByText('£13.75', { exact: true })).toBeVisible();
