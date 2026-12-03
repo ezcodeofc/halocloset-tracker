@@ -6,6 +6,7 @@ import { statuses, channels } from '@/lib/types';
 import { allocate, pence, gbp, profit } from '@/lib/money';
 import { upload } from '@/lib/data';
 import { saveDemoFile } from '@/lib/demo-files';
+import { optimiseStockPhoto } from '@/lib/stock-photo';
 import Modal from './modal';
 import { itemName } from './simple-ui';
 export type FormKind =
@@ -263,8 +264,9 @@ export default function RecordForm({
       ).includes(value.type)
     )
       throw new Error('Choose a supported image, or a PDF for receipts.');
-    if (demo) return saveDemoFile(value);
-    return upload(data.workspace.id, value);
+    const attachment = n === 'photo' ? await optimiseStockPhoto(value) : value;
+    if (demo) return saveDemoFile(attachment);
+    return upload(data.workspace.id, attachment);
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

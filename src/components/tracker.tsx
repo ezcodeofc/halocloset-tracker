@@ -33,6 +33,7 @@ import { demoCommand, emptyDemo, sampleDemo } from '@/lib/demo';
 import { loadDemo, saveDemo } from '@/lib/demo-storage';
 import { activeInventory } from '@/lib/inventory';
 import { readDemoFile, clearDemoFiles } from '@/lib/demo-files';
+import { PhotoUrls } from '@/lib/photo-urls';
 import type { Snapshot, Workspace, Lot } from '@/lib/types';
 import {
   gbp,
@@ -46,7 +47,7 @@ import {
   reportMonths,
 } from '@/lib/money';
 import RecordForm, { type FormKind, labelStatus, today } from './forms';
-import { ItemPhoto, Chart } from './visuals';
+import { ItemPhoto, Chart, PhotoUrlContext } from './visuals';
 import Home from './home';
 import Stock from './stock';
 import { AddChoice, SaleChoice, CashPosition, itemName } from './simple-ui';
@@ -138,6 +139,14 @@ function download(name: string, content: string) {
   a.click();
   URL.revokeObjectURL(url);
 }
+function authSessionId(token?: string): string | undefined {
+  try {
+    const payload = token?.split('.')[1]?.replaceAll('-', '+').replaceAll('_', '/');
+    if (!payload) return;
+    const id: unknown = JSON.parse(atob(payload)).session_id;
+    if (typeof id === 'string') return id;
+  } catch {}
+}
 function FileLink({ path, demo, label }: { path: string | null; demo: boolean; label: string }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
@@ -195,10 +204,29 @@ export default function Tracker() {
   const sessionVersion = useRef(0);
   const demoActive = useRef(false);
   const activeUser = useRef<string | null>(null);
+  const activeAuthSession = useRef<string | undefined>(undefined);
   const activeWorkspace = useRef<string | undefined>(undefined);
+  const photoAccess = useRef<{ role: Workspace['role']; urls: PhotoUrls } | null>(null);
+  const [photoUrls, setPhotoUrls] = useState<PhotoUrls | null>(null);
   const [passwordDestination, setPasswordDestination] = useState(false);
+  const setPhotoWorkspace = useCallback((workspace?: Workspace) => {
+    const current = photoAccess.current;
+    if (current?.urls.workspace === workspace?.id && current?.role === workspace?.role) return;
+    current?.urls.retire();
+    const urls = workspace
+      ? new PhotoUrls(workspace.id, async (path, seconds) => {
+          const { data } = await browserClient()
+            .storage.from('tracker-private')
+            .createSignedUrl(path, seconds);
+          return data?.signedUrl ?? null;
+        })
+      : null;
+    photoAccess.current = workspace && urls ? { role: workspace.role, urls } : null;
+    setPhotoUrls(urls);
+  }, []);
   const clearSession = useCallback(() => {
     sessionVersion.current++;
+    setPhotoWorkspace();
     activeUser.current = null;
     activeWorkspace.current = undefined;
     setData(null);
@@ -213,7 +241,7 @@ export default function Tracker() {
     setPasswordDestination(false);
     setTab('overview');
     setMode('auth');
-  }, []);
+  }, [setPhotoWorkspace]);
   const openForm = (f: FormKind) => {
     setError('');
     setForm(f);
@@ -235,6 +263,7 @@ export default function Tracker() {
         return;
       }
       if (activeUser.current !== user.id) {
+        setPhotoWorkspace();
         activeWorkspace.current = undefined;
         setData(null);
         setForm(null);
@@ -248,6 +277,22 @@ export default function Tracker() {
       setEmail(user.email ?? '');
       const ws = await loadWorkspaces();
       if (version !== sessionVersion.current || demoActive.current) return;
+      const workspace =
+        ws.find((w) => w.id === (preferredWorkspace ?? activeWorkspace.current)) ?? ws[0];
+      const current = photoAccess.current;
+      if (
+        current &&
+        (workspace?.id !== current.urls.workspace || workspace?.role !== current.role)
+      ) {
+        setPhotoWorkspace();
+        setForm(null);
+        setQuick(null);
+        setActiveLot(null);
+        if (workspace?.id !== current.urls.workspace) {
+          setData(null);
+          setTab('overview');
+        }
+      }
       setWorkspaces(ws);
       const { data: inv, error: invError } = await db
         .from('workspace_invitations')
@@ -258,12 +303,11 @@ export default function Tracker() {
       if (invError) throw new Error(invError.message);
       if (version !== sessionVersion.current || demoActive.current) return;
       setInvitations(inv ?? []);
-      if (ws.length) {
-        const workspace =
-          ws.find((w) => w.id === (preferredWorkspace ?? activeWorkspace.current)) ?? ws[0];
+      if (workspace) {
         const next = await loadSnapshot(workspace);
         if (version !== sessionVersion.current || demoActive.current) return;
         activeWorkspace.current = workspace.id;
+        setPhotoWorkspace(workspace);
         setData(next);
         setMode('app');
       } else {
@@ -271,7 +315,7 @@ export default function Tracker() {
         setMode('workspace');
       }
     },
-    [clearSession],
+    [clearSession, setPhotoWorkspace],
   );
   useEffect(() => {
     init().catch((e) => {
@@ -291,12 +335,16 @@ export default function Tracker() {
     } = browserClient().auth.onAuthStateChange((event, session) => {
       if (demoActive.current) return;
       if (event === 'SIGNED_OUT') {
+        activeAuthSession.current = undefined;
         clearSession();
         setNotice('');
         return;
       }
       if (event === 'PASSWORD_RECOVERY') setPasswordDestination(true);
-      if (event === 'SIGNED_IN' && session?.user.id !== activeUser.current) {
+      const id = authSessionId(session?.access_token);
+      const sessionChanged = id && activeAuthSession.current && id !== activeAuthSession.current;
+      if (id) activeAuthSession.current = id;
+      if ((event === 'SIGNED_IN' && session?.user.id !== activeUser.current) || sessionChanged) {
         clearSession();
         setMode('loading');
         // Supabase callbacks run under an auth lock: defer calls to getUser until it is released.
@@ -336,6 +384,7 @@ export default function Tracker() {
       const next = loadDemo();
       demoActive.current = true;
       sessionVersion.current++;
+      setPhotoWorkspace();
       setDemo(true);
       setData(next);
       setWorkspaces([next.workspace]);
@@ -431,6 +480,9 @@ export default function Tracker() {
   async function changeWorkspace(id: string) {
     const version = ++sessionVersion.current;
     setBusy(true);
+    setPhotoWorkspace();
+    setForm(null);
+    setQuick(null);
     setActiveLot(null);
     try {
       const w = workspaces.find((w) => w.id === id)!;
@@ -438,8 +490,10 @@ export default function Tracker() {
       if (version !== sessionVersion.current) return;
       setData(next);
       activeWorkspace.current = w.id;
+      setPhotoWorkspace(w);
       setTab('overview');
     } catch (e) {
+      if (version === sessionVersion.current && data) setPhotoWorkspace(data.workspace);
       setError(e instanceof Error ? e.message : 'Workspace could not load.');
     } finally {
       setBusy(false);
@@ -799,7 +853,7 @@ export default function Tracker() {
     };
     return { items, t: totals(subset) };
   }
-  return (
+  const shell = (
     <div className="app-shell">
       <aside className="sidebar">
         <Wordmark />
@@ -1811,4 +1865,5 @@ export default function Tracker() {
       )}
     </div>
   );
+  return <PhotoUrlContext value={photoUrls}>{shell}</PhotoUrlContext>;
 }
