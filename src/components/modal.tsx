@@ -7,12 +7,14 @@ export default function Modal({
   children,
   className,
   dismissible = true,
+  minimalHeader = false,
 }: {
   title: string;
   close: () => void;
   children: React.ReactNode;
   className?: string;
   dismissible?: boolean;
+  minimalHeader?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -95,7 +97,7 @@ export default function Modal({
       <div className="modal-panel">
         <header className="modal-header">
           <div>
-            <span className="eyebrow">HALOCLOSET TRACKER</span>
+            {!minimalHeader && <span className="eyebrow">HALOCLOSET TRACKER</span>}
             <h2 id={titleId}>{title}</h2>
           </div>
           <button

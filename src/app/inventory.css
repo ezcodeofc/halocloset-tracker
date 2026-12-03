@@ -1,5 +1,7 @@
 .inventory-screen,
-.stock-dialog {
+.stock-dialog,
+.sales-screen,
+.sales-dialog {
   --stock-canvas: #f3f0ec;
   --stock-surface: #fffdfb;
   --stock-soft: #eeebe6;
@@ -15,7 +17,7 @@
   --stock-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
 
-:root[data-theme='dark'] :is(.inventory-screen, .stock-dialog) {
+:root[data-theme='dark'] :is(.inventory-screen, .stock-dialog, .sales-screen, .sales-dialog) {
   --stock-canvas: #1c2025;
   --stock-surface: #252b33;
   --stock-soft: #2d343d;

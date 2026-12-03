@@ -85,10 +85,16 @@ test('actual Home reconciles the approved example before and after the recorded 
   await expect(stockCash).toContainText('You’ve spent £255 more than you’ve received so far.');
   const nav = navigation(page, info);
   await nav.getByRole('button', { name: 'Sales', exact: true }).click();
+  const salesSummary = page.getByRole('region', { name: 'Workspace sales totals' });
+  await expect(salesSummary.getByRole('definition')).toHaveText(['£1,600.00', '£885.00']);
+  await expect(salesSummary.locator('.sales-hero strong')).toHaveText('£855.00');
+  await page.getByRole('region', { name: 'Sales', exact: true }).getByRole('button').click();
   await page.getByRole('button', { name: 'Record payout', exact: true }).click();
   await page.getByRole('dialog').getByLabel('Payout received on').fill('2026-11-29');
-  await page.getByRole('dialog').getByRole('button', { name: 'Save record' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Save payout' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(salesSummary.locator('.sales-hero strong')).toHaveText('£0.00');
+  await expect(salesSummary.getByRole('definition')).toHaveText(['£1,600.00', '£885.00']);
   await nav.getByRole('button', { name: 'Home', exact: true }).click();
   await expect(profit(page)).toContainText('£850.00');
   await expect(sales(page).first()).toHaveText('£1,600.00');
@@ -135,8 +141,12 @@ test('empty, stock, corrected price, sale, expense and Edit sale refresh Home', 
   await nav.getByRole('button', { name: 'Home', exact: true }).click();
   await expect(sales(page)).toHaveText(['£50.00', '£25.00']);
   await nav.getByRole('button', { name: 'Sales', exact: true }).click();
-  await page.getByRole('button', { name: 'Edit sale', exact: true }).click();
-  await dialog.getByLabel('Selling price').fill('55.00');
+  await page
+    .getByRole('region', { name: 'Sales', exact: true })
+    .getByRole('button', { name: 'Synthetic wool coat' })
+    .click();
+  await page.getByRole('button', { name: 'Edit sale price', exact: true }).click();
+  await dialog.getByLabel('Corrected selling price').fill('55.00');
   await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(dialog).toBeHidden();
   await nav.getByRole('button', { name: 'Home', exact: true }).click();

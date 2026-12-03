@@ -4,6 +4,7 @@ import './mobile-redesign.css';
 import './theme.css';
 import './auth.css';
 import './inventory.css';
+import './sales.css';
 import { ThemeProvider } from '@/components/theme';
 import { themeScript } from '@/lib/theme';
 export const metadata: Metadata = {

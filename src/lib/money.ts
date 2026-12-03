@@ -28,10 +28,14 @@ export function gbp(value: number): string {
     (value === 0 ? 0 : value) / 100,
   );
 }
-export function costs(line: SaleLine) {
+type SellingCosts = Pick<
+  SaleLine,
+  'shipping_pence' | 'fees_pence' | 'packaging_pence' | 'other_pence'
+>;
+export function costs(line: SellingCosts) {
   return line.shipping_pence + line.fees_pence + line.packaging_pence + line.other_pence;
 }
-export function profit(line: SaleLine) {
+export function profit(line: SellingCosts & Pick<SaleLine, 'gross_pence' | 'cost_pence'>) {
   return line.gross_pence - line.cost_pence - costs(line);
 }
 export function taxYear(startYear: number) {

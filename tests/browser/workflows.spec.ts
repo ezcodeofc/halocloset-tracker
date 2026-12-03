@@ -238,10 +238,11 @@ for (const appearance of ['light', 'dark'] as const) {
     await dialog.getByLabel('Sale price').fill('50.00');
     await dialog.getByLabel('Date sold').fill('2026-04-06');
     await dialog.getByLabel('Selling platform').selectOption('Whatnot');
-    await details(page);
+    const sellingCosts = dialog.locator('summary').filter({ hasText: 'Selling costs' });
+    await sellingCosts.click();
     await dialog.getByLabel('Packaging', { exact: true }).fill('0.50');
-    await expect(dialog.getByText('Profit on this item: £16.16')).toBeVisible();
-    await dialog.locator('summary').filter({ hasText: 'More Details' }).click();
+    await expect(dialog.getByText('Estimated profit £16.16')).toBeVisible();
+    await sellingCosts.click();
     await access(page);
     await page.screenshot({
       path: `test-results/${info.project.name}-${appearance}-sale-form.png`,
@@ -249,13 +250,21 @@ for (const appearance of ['light', 'dark'] as const) {
     });
     await dialog.getByRole('button', { name: 'Confirm Sale' }).click();
     await expect(dialog).not.toBeVisible();
-    await expect(page.getByText('£16.16 item profit')).toBeVisible();
-    const cash = page.getByRole('region', { name: 'Overall cash position' });
-    await expect(cash.locator(':scope > strong')).toHaveText('-£100.50');
+    await expect(page.getByText('£16.16 profit', { exact: true })).toBeVisible();
+    const cash = page.getByRole('region', { name: 'Stock and cash' });
+    const breakdown = page.locator('summary').filter({ hasText: 'Financial breakdown' });
+    await nav.getByRole('button', { name: 'Home', exact: true }).click();
+    await breakdown.click();
+    await expect(cash).toContainText('−£100.50');
+    await nav.getByRole('button', { name: 'Sales', exact: true }).click();
+    await page.getByRole('button', { name: 'Vintage denim jacket', exact: true }).click();
     await page.getByRole('button', { name: 'Record payout', exact: true }).click();
     await dialog.getByLabel('Payout received on').fill('2026-04-08');
-    await dialog.getByRole('button', { name: 'Save record' }).click();
-    await expect(cash.locator(':scope > strong')).toHaveText('-£50.50');
+    await dialog.getByRole('button', { name: 'Save payout' }).click();
+    await nav.getByRole('button', { name: 'Home', exact: true }).click();
+    await breakdown.click();
+    await expect(cash).toContainText('−£50.50');
+    await nav.getByRole('button', { name: 'Sales', exact: true }).click();
     await access(page);
     await noOverflow(page);
     await page.screenshot({
@@ -270,16 +279,22 @@ for (const appearance of ['light', 'dark'] as const) {
     await nav.getByRole('button', { name: 'Sales', exact: true }).click();
     await page
       .getByRole('group', { name: 'Payout selection filter' })
-      .getByRole('button', { name: 'All', exact: true })
+      .getByRole('button', { name: 'All sales', exact: true })
       .click();
+    await page.getByRole('button', { name: 'Vintage denim jacket', exact: true }).click();
     await page.getByRole('button', { name: 'Return / refund' }).click();
     await dialog.getByLabel('Refund date', { exact: true }).fill('2026-04-09');
-    await dialog.getByRole('button', { name: 'Confirm return' }).click();
-    await expect(page.getByText('Refunded · 2026-04-09')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Confirm refund' }).click();
+    await expect(page.getByText('Refunded', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Vintage denim jacket', exact: true }).click();
+    await dialog.locator('summary').filter({ hasText: 'Financial breakdown' }).click();
+    await expect(dialog.locator('time[datetime="2026-04-09"]')).toBeVisible();
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Record Sale', exact: true }).click();
     await dialog.getByRole('button', { name: /^Vintage denim jacket/ }).click();
     await expect(dialog.getByLabel('Selling platform')).toHaveValue('Whatnot');
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Close dialog' }).click();
     await more(page, info, 'Expenses');
     await page.getByRole('button', { name: 'Add expense', exact: true }).first().click();
     await dialog.getByLabel('Expense description').fill('Studio supplies');
@@ -364,22 +379,33 @@ test('profit is £60 while received cash position is -£30; unpaid sales never c
       .locator(':scope > strong'),
   ).toHaveText('£60.00');
   await nav.getByRole('button', { name: 'Sales', exact: true }).click();
-  const cash = page.getByRole('region', { name: 'Overall cash position' });
-  await expect(cash.locator(':scope > strong')).toHaveText('-£110.00');
-  await expect(cash.getByText('£80.00', { exact: true })).toBeVisible();
+  const summary = page.getByRole('region', { name: 'Workspace sales totals' });
+  const cash = page.getByRole('region', { name: 'Stock and cash' });
+  const breakdown = page.locator('summary').filter({ hasText: 'Financial breakdown' });
+  await expect(summary.locator('.sales-hero strong')).toHaveText('£80.00');
+  await nav.getByRole('button', { name: 'Home', exact: true }).click();
+  await breakdown.click();
+  await expect(cash).toContainText('−£110.00');
+  await nav.getByRole('button', { name: 'Sales', exact: true }).click();
   for (let i = 0; i < 2; i++) {
-    await page.getByRole('button', { name: 'Record payout', exact: true }).first().click();
+    await page
+      .getByRole('region', { name: 'Sales', exact: true })
+      .getByRole('button')
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Record payout', exact: true }).click();
     await page.getByRole('dialog').getByLabel('Payout received on').fill('2026-10-03');
-    await page.getByRole('dialog').getByRole('button', { name: 'Save record' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Save payout' }).click();
   }
-  await expect(cash.locator(':scope > strong')).toHaveText('-£30.00');
-  await expect(cash.getByText(/£90.00 of unsold stock/)).toBeVisible();
-  await cash.locator('summary').click();
-  await expect(cash.getByText(/isn’t an overall trading loss/)).toBeVisible();
+  await expect(summary.locator('.sales-hero strong')).toHaveText('£0.00');
   await noOverflow(page);
   await nav.getByRole('button', { name: 'Home', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Overall profit' })).toContainText('£60.00');
-  await expect(page.getByText('Overall cash position', { exact: true })).toBeHidden();
+  await expect(cash).toBeHidden();
+  await breakdown.click();
+  await expect(cash).toContainText('−£30.00');
+  await expect(cash).toContainText('£90.00');
+  await expect(cash).toContainText('You’ve spent £30 more than you’ve received so far.');
 });
 
 test('single item can be saved without a name and includes optional acquisition costs', async ({

@@ -286,10 +286,12 @@ test('sales after refunds excludes reversals while profit, actual cash and Repor
   await expect(row('Less revenue reversed in the period')).toHaveText('-£80.00');
   await expect(row('Realised item profit')).toHaveText('-£60.00');
   await nav(page, info).getByRole('button', { name: 'Sales', exact: true }).click();
-  await expect(page.locator('.inventory-summary')).toContainText('£40.00 sales after refunds');
   await expect(
-    page.getByRole('region', { name: 'Overall cash position' }).locator(':scope > strong'),
-  ).toHaveText('£6.00');
+    page.getByRole('region', { name: 'Workspace sales totals' }).getByRole('definition'),
+  ).toHaveText(['£40.00', '£26.00']);
+  await nav(page, info).getByRole('button', { name: 'Home', exact: true }).click();
+  await page.locator('summary').filter({ hasText: 'Financial breakdown' }).click();
+  await expect(page.getByRole('region', { name: 'Stock and cash' })).toContainText('£6.00');
   await nav(page, info).getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('button', { name: /^Reports/ }).click();
   await page.locator('summary').filter({ hasText: 'Date range & UK tax year' }).click();

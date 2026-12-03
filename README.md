@@ -27,6 +27,8 @@ See the [Phase 3 Home review](docs/phase-3-home.md) for the actual dashboard, re
 
 See the [Phase 4A Stock review](docs/phase-4a-stock.md) for Stock and Add Stock, workflow preservation and financial reconciliation.
 
+See the [Phase 4B Sales review](docs/phase-4b-sales.md) for the Sales workspace and the sale, correction, payout and reversal workflows.
+
 ### Optional development Supabase project
 
 Copy `.env.example` to `.env.local` with `cp .env.example .env.local` on macOS or Linux, or `Copy-Item .env.example .env.local` in PowerShell. Enter the URL and publishable key from a dedicated development Supabase project. Obtain credentials directly from its dashboard on the new device, or retrieve them from your password manager. Keep administrative credentials, service-role keys and database passwords in the password manager. The browser receives `NEXT_PUBLIC_` values and the app only needs the publishable client key.

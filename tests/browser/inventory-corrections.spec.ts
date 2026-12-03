@@ -17,6 +17,14 @@ async function reports(page: Page, info: TestInfo) {
   await page.getByRole('button', { name: /^Reports/ }).click();
   await page.locator('summary').filter({ hasText: 'Financial detail & CSV exports' }).click();
 }
+async function expectReportCash(page: Page, info: TestInfo, amount: string) {
+  await go(page, info, 'Sales');
+  await page.getByRole('button', { name: 'Cash reconciliation in Reports' }).click();
+  await page.locator('summary').filter({ hasText: 'Financial detail & CSV exports' }).click();
+  await expect(
+    page.locator('.reconcile-row').filter({ hasText: 'Net cash movement' }).locator('b'),
+  ).toHaveText(amount);
+}
 function stock(count = 1, title = 'Correction stock') {
   return demoCommand(emptyDemo(), 'purchase', {
     title,
@@ -30,6 +38,7 @@ function stock(count = 1, title = 'Correction stock') {
   });
 }
 async function start(page: Page, d: Snapshot, dark = false) {
+  await page.clock.setFixedTime(new Date('2026-12-03T12:00:00Z'));
   await page.goto('/');
   await page.evaluate(
     ({ d, key, dark }) => {
@@ -92,11 +101,7 @@ for (const appearance of ['light', 'dark']) {
     await expect(dialog).not.toBeVisible();
     await expect(page.locator('.item-prices')).toContainText('£9.25');
     await homeBalances(page, info, '£9.25', '£9.25', '−£9.25');
-    await go(page, info, 'Sales');
-    const cash = page.getByRole('region', { name: 'Overall cash position' });
-    await expect(cash.locator(':scope > strong')).toHaveText('-£9.25');
-    await expect(cash).toContainText('£9.25 of unsold stock');
-    await reports(page, info);
+    await expectReportCash(page, info, '-£9.25');
     expect(await download(page, 'Purchases')).toContain('"8.00","1.25","9.25","1"');
     expect(await download(page, 'Items')).toContain('"9.25"');
   });
@@ -198,12 +203,7 @@ test('archive leaves purchase spending and cash unchanged and stays in exports',
   await expect(page.locator('.item-card')).toHaveCount(1);
   await expect(page.locator('.status-archived')).toBeVisible();
   await homeBalances(page, info, '£11.25', '£0.00', '−£11.25');
-  await go(page, info, 'Sales');
-  await expect(
-    page.getByRole('region', { name: 'Overall cash position' }).locator(':scope > strong'),
-  ).toHaveText('-£11.25');
-  await expect(page.getByText(/£0.00 of unsold stock/)).toBeVisible();
-  await reports(page, info);
+  await expectReportCash(page, info, '-£11.25');
   await expect(page.getByText(/Current archived stock at purchase cost: £11.25/)).toBeVisible();
   expect(await download(page, 'Items')).toContain('"archived"');
   expect(await download(page, 'Purchases')).toContain('"11.25"');

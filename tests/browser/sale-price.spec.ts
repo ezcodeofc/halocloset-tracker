@@ -72,7 +72,7 @@ async function openSales(page: Page, info: TestInfo, snapshot: Snapshot, theme =
 }
 
 function saleRow(page: Page, item: string) {
-  return page.locator('.sale-row').filter({
+  return page.locator('.sales-row').filter({
     has: page.getByRole('button', { name: item, exact: true }),
   });
 }
@@ -84,17 +84,19 @@ for (const theme of ['light', 'dark']) {
     if (theme === 'light' && info.project.name === 'desktop')
       await writeFile(info.outputPath('synthetic-review.json'), JSON.stringify(snapshot));
     const row = saleRow(page, title);
-    const edit = row.getByRole('button', { name: 'Edit sale' });
-    const cash = page.getByRole('region', { name: 'Overall cash position' });
-    await expect(cash).toContainText('Not yet received £20.00');
-    await expect(cash).toContainText('Money received, after refunds £0.00');
-    await expect(row.getByRole('button', { name: 'Record payout' })).toBeVisible();
-    await expect(row.getByRole('button', { name: 'Cancel sale' })).toBeVisible();
+    const trigger = row.getByRole('button');
+    const summary = page.getByRole('region', { name: 'Workspace sales totals' });
+    await expect(summary.locator('.sales-hero strong')).toHaveText('£20.00');
+    await trigger.click();
+    const sale = page.getByRole('dialog', { name: 'Sale details' });
+    const edit = sale.getByRole('button', { name: 'Edit sale price' });
+    await expect(sale.getByRole('button', { name: 'Record payout' })).toBeVisible();
+    await expect(sale.getByRole('button', { name: 'Cancel sale' })).toBeVisible();
     await edit.click();
-    const dialog = page.getByRole('dialog', { name: 'Edit sale' });
-    const price = dialog.getByRole('textbox', { name: 'Selling price' });
+    const dialog = page.getByRole('dialog', { name: 'Edit sale price' });
+    const price = dialog.getByRole('textbox', { name: 'Corrected selling price' });
     await expect(dialog).toContainText(title);
-    await expect(dialog).toContainText('Purchase cost £6.14');
+    await expect(dialog.getByRole('definition')).toHaveText(['£20.00', '£6.14']);
     await expect(price).toHaveValue('20.00');
     await expect(dialog).toContainText('Updated item profit £13.86');
     await price.fill('24.00');
@@ -108,7 +110,10 @@ for (const theme of ['light', 'dark']) {
     await page.screenshot({ path: info.outputPath(`edit-sale-${theme}.png`) });
 
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect(edit).toBeFocused();
+    await expect(sale.getByRole('button', { name: 'Close dialog' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await trigger.click();
     await expect(row).toContainText('£20.00');
     await edit.click();
     await expect(price).toHaveValue('20.00');
@@ -116,11 +121,20 @@ for (const theme of ['light', 'dark']) {
     await dialog.getByRole('button', { name: 'Save changes' }).click();
     await expect(dialog).toBeHidden();
     await expect(row).toContainText('£24.00');
-    await expect(row).toContainText('£17.86 item profit');
-    await expect(cash).toContainText('Not yet received £24.00');
-    await expect(cash).toContainText('Money received, after refunds £0.00');
-
-    await cash.getByRole('button', { name: 'See the detail in Reports' }).click();
+    await expect(row).toContainText('£17.86 profit');
+    await expect(summary.locator('.sales-hero strong')).toHaveText('£24.00');
+    const nav = page.getByRole('navigation', {
+      name: info.project.name === 'desktop' ? 'Main navigation' : 'Mobile navigation',
+    });
+    await nav.getByRole('button', { name: 'Home', exact: true }).click();
+    await expect(
+      page.getByRole('region', { name: 'Sales and profit' }).getByRole('definition'),
+    ).toHaveText(['£24.00', '£17.86']);
+    await page.locator('summary').filter({ hasText: 'Financial breakdown' }).click();
+    const payouts = page.getByRole('region', { name: 'Sales and payouts' }).getByRole('definition');
+    await expect(payouts).toHaveText(['£24.00', '£0.00', '£24.00', '£0.00', '£24.00']);
+    await nav.getByRole('button', { name: 'Sales', exact: true }).click();
+    await page.getByRole('button', { name: 'Cash reconciliation in Reports' }).click();
     const report = page.getByRole('region', { name: 'Report summary' });
     await expect(report.locator('article').filter({ hasText: 'Gross sales' })).toContainText(
       '£24.00',
@@ -145,16 +159,21 @@ test('restricts historical sales and handles invalid or zero prices', async ({ p
   await openSales(page, info, snapshot);
   await page
     .getByRole('group', { name: 'Payout selection filter' })
-    .getByRole('button', { name: 'All', exact: true })
+    .getByRole('button', { name: 'All sales', exact: true })
     .click();
   for (const item of ['Paid item', 'Refunded item', 'Cancelled item']) {
     await expect(saleRow(page, item)).toBeVisible();
-    await expect(saleRow(page, item).getByRole('button', { name: 'Edit sale' })).toHaveCount(0);
+    await saleRow(page, item).getByRole('button').click();
+    await expect(
+      page.getByRole('dialog').getByRole('button', { name: 'Edit sale price' }),
+    ).toHaveCount(0);
+    await page.keyboard.press('Escape');
   }
   const unpaid = saleRow(page, 'Unpaid item');
-  await unpaid.getByRole('button', { name: 'Edit sale' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Edit sale' });
-  const price = dialog.getByRole('textbox', { name: 'Selling price' });
+  await unpaid.getByRole('button').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Edit sale price' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit sale price' });
+  const price = dialog.getByRole('textbox', { name: 'Corrected selling price' });
   const save = dialog.getByRole('button', { name: 'Save changes' });
   await expect(price).toHaveValue('0.00');
   for (const invalid of ['-1', '0.001', 'no', '']) {
@@ -166,10 +185,14 @@ test('restricts historical sales and handles invalid or zero prices', async ({ p
   await price.fill('0.01');
   await save.click();
   await expect(unpaid).toContainText('£0.01');
-  await unpaid.getByRole('button', { name: 'Edit sale' }).click();
+  await unpaid.getByRole('button').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Edit sale price' }).click();
   await price.fill('0.00');
-  await expect(dialog).toContainText('Updated item profit -£6.14');
+  await expect(dialog).toContainText('Updated item profit −£6.14');
   await save.click();
   await expect(unpaid).toContainText('£0.00');
-  await expect(unpaid.getByRole('button', { name: 'Edit sale' })).toBeVisible();
+  await unpaid.getByRole('button').click();
+  await expect(
+    page.getByRole('dialog').getByRole('button', { name: 'Edit sale price' }),
+  ).toBeVisible();
 });

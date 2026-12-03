@@ -10,6 +10,8 @@ import Modal from './modal';
 import { itemName } from './simple-ui';
 import StockAttachment from './stock-attachment';
 import { formatAddedDate } from '@/lib/stock-dates';
+import { saleAmounts, SaleItemHeading } from './sales';
+import { money as displayMoney } from '@/lib/overview';
 export type FormKind =
   | { kind: 'single' | 'bundle' | 'expense' | 'invite' }
   | { kind: 'edit' | 'sale' | 'price' | 'archive'; item: Item }
@@ -135,6 +137,7 @@ export default function RecordForm({
   demo,
   save,
   close,
+  onSaved,
   open,
   viewPurchase,
 }: {
@@ -143,6 +146,7 @@ export default function RecordForm({
   demo: boolean;
   save: (action: string, payload: unknown) => Promise<void>;
   close: () => void;
+  onSaved: () => void;
   open: (form: FormKind) => void;
   viewPurchase?: (lot: Lot) => void;
 }) {
@@ -151,9 +155,11 @@ export default function RecordForm({
     [preview, setPreview] = useState(
       form.kind === 'salePrice'
         ? salePricePreview(form.line)
-        : form.kind === 'bundle'
-          ? 'Enter a cost to see the split.'
-          : '',
+        : form.kind === 'sale' && form.item.listing_pence !== null
+          ? `Estimated profit ${displayMoney(form.item.listing_pence - form.item.cost_pence)}`
+          : form.kind === 'bundle'
+            ? 'Enter a cost to see the split.'
+            : '',
     ),
     [lastPlatform, setLastPlatform] = useState('Vinted');
   const submitting = useRef(false);
@@ -164,7 +170,12 @@ export default function RecordForm({
     form.kind === 'allocation' ||
     form.kind === 'remove' ||
     form.kind === 'archive';
-  const destructive = form.kind === 'archive' || form.kind === 'remove';
+  const saleDialog =
+    form.kind === 'sale' ||
+    form.kind === 'salePrice' ||
+    form.kind === 'payout' ||
+    form.kind === 'reverse';
+  const destructive = form.kind === 'archive' || form.kind === 'remove' || form.kind === 'reverse';
   const platformKey = 'halo-platform-' + (demo ? 'demo-' : 'live-') + data.workspace.id;
   useEffect(() => {
     try {
@@ -176,12 +187,12 @@ export default function RecordForm({
     single: 'Add Single Item',
     bundle: 'Add Bundle',
     edit: 'Edit item',
-    sale: 'Mark Sold',
-    salePrice: 'Edit sale',
+    sale: 'Record sale',
+    salePrice: 'Edit sale price',
     expense: 'Record a business expense',
     allocation: 'Adjust cost allocations',
     payout: 'Record a payout',
-    reverse: 'Return or cancel a sale',
+    reverse: form.kind === 'reverse' && form.sale.payout_on ? 'Return and refund' : 'Cancel sale',
     invite: 'Invite a workspace member',
     price: 'Edit purchase price',
     remove: 'Remove mistaken entry',
@@ -194,6 +205,13 @@ export default function RecordForm({
       ? form.lot
       : undefined;
   const lotItems = data.items.filter((i) => i.lot_id === lot?.id);
+  const transaction = form.kind === 'payout' || form.kind === 'reverse' ? form.sale : null;
+  const transactionLines = transaction
+    ? data.lines.filter((line) => line.sale_id === transaction.id)
+    : [];
+  const transactionItem =
+    transaction && data.items.find((record) => record.id === transactionLines[0]?.item_id);
+  const transactionAmounts = transaction ? saleAmounts(transactionLines) : null;
   const hasHistory = lotItems.some(
     (i) => i.status === 'sold' || data.lines.some((l) => l.item_id === i.id),
   );
@@ -223,8 +241,8 @@ export default function RecordForm({
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy || (stockDialog && submitting.current)) return;
-    if (stockDialog) submitting.current = true;
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setError('');
     const f = new FormData(e.currentTarget);
@@ -345,7 +363,7 @@ export default function RecordForm({
           await save('invite', { email: get(f, 'email') });
           break;
       }
-      close();
+      onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save. Try again.');
     } finally {
@@ -376,8 +394,27 @@ export default function RecordForm({
         );
       }
       if (form.kind === 'sale') {
+        if (!get(f, 'gross_pence')) {
+          setPreview('');
+          return;
+        }
+        const gross = money(f, 'gross_pence');
+        const fees = money(f, 'fees_pence');
+        if (fees > gross) {
+          setPreview('Platform fees cannot be higher than the sale price.');
+          return;
+        }
         setPreview(
-          `Profit on this item: ${gbp(money(f, 'gross_pence') - form.item.cost_pence - ['shipping_pence', 'fees_pence', 'packaging_pence', 'other_pence'].reduce((a, n) => a + money(f, n), 0))}`,
+          `Estimated profit ${displayMoney(
+            profit({
+              gross_pence: gross,
+              cost_pence: form.item.cost_pence,
+              fees_pence: fees,
+              shipping_pence: money(f, 'shipping_pence'),
+              packaging_pence: money(f, 'packaging_pence'),
+              other_pence: money(f, 'other_pence'),
+            }),
+          )}`,
         );
       }
       if (form.kind === 'allocation') {
@@ -386,7 +423,11 @@ export default function RecordForm({
         );
       }
     } catch {
-      setPreview('Check the amounts and item count.');
+      setPreview(
+        form.kind === 'sale'
+          ? 'Check the selling price and costs.'
+          : 'Check the amounts and item count.',
+      );
     }
   }
   return (
@@ -394,9 +435,16 @@ export default function RecordForm({
       title={titles[form.kind]}
       close={close}
       className={
-        stockEditor ? 'stock-dialog stock-editor-dialog' : stockDialog ? 'stock-dialog' : undefined
+        stockEditor
+          ? 'stock-dialog stock-editor-dialog'
+          : stockDialog
+            ? 'stock-dialog'
+            : saleDialog
+              ? `sales-dialog${form.kind === 'sale' ? ' sales-editor-dialog' : ''}`
+              : undefined
       }
-      dismissible={!stockDialog || !busy}
+      dismissible={!(stockDialog || saleDialog) || !busy}
+      minimalHeader={saleDialog}
     >
       <form
         onSubmit={submit}
@@ -406,7 +454,7 @@ export default function RecordForm({
           if (details) details.open = true;
         }}
       >
-        {demo && !stockEditor && (
+        {demo && !stockEditor && !saleDialog && (
           <p className="form-note">Demo workspace · saved only in this browser.</p>
         )}
         {(form.kind === 'single' || form.kind === 'bundle' || form.kind === 'edit') && (
@@ -681,32 +729,44 @@ export default function RecordForm({
         )}
         {form.kind === 'sale' && (
           <>
-            <p className="selling-item">
-              <strong>
-                {itemName(
-                  form.item,
-                  data.lots.find((l) => l.id === form.item.lot_id),
-                )}
-              </strong>
-              <span>Purchase cost {gbp(form.item.cost_pence)}</span>
-            </p>
+            <SaleItemHeading item={form.item} name={itemName(form.item, lot)} demo={demo}>
+              <p>Purchase cost {gbp(form.item.cost_pence)}</p>
+            </SaleItemHeading>
             <MoneyField
               name="gross_pence"
               label="Sale price"
               required
               value={form.item.listing_pence ?? null}
             />
-            <Field name="sold_on" label="Date sold" type="date" defaultValue={today()} required />
-            <Select
-              key={lastPlatform}
-              name="channel"
-              label="Selling platform"
-              values={[...channels]}
-              value={lastPlatform}
-            />
-            <details className="more-details">
+            <div className="form-grid sales-form-grid">
+              <Select
+                key={lastPlatform}
+                name="channel"
+                label="Selling platform"
+                values={[...channels]}
+                value={lastPlatform}
+              />
+              <Field name="sold_on" label="Date sold" type="date" defaultValue={today()} required />
+            </div>
+            <details className="more-details sales-form-details">
               <summary>
-                More Details <span>Optional</span>
+                Selling costs <span>Optional</span>
+              </summary>
+              <div>
+                <MoneyField name="fees_pence" label="Marketplace fees" />
+                <MoneyField name="shipping_pence" label="Postage you paid" />
+                <div className="form-grid sales-form-grid">
+                  <MoneyField name="packaging_pence" label="Packaging" />
+                  <MoneyField name="other_pence" label="Other selling costs" />
+                </div>
+                <p className="form-note">
+                  Enter the costs you paid. Platform fees are deducted from the payout.
+                </p>
+              </div>
+            </details>
+            <details className="more-details sales-form-details">
+              <summary>
+                Payout and order details <span>Optional</span>
               </summary>
               <div>
                 <Field
@@ -715,27 +775,13 @@ export default function RecordForm({
                   type="date"
                   hint="Leave blank until the money arrives."
                 />
-                <MoneyField name="fees_pence" label="Marketplace fees" />
-                <MoneyField name="shipping_pence" label="Postage you paid" />
-                <div className="form-grid">
-                  <MoneyField name="packaging_pence" label="Packaging" />
-                  <MoneyField name="other_pence" label="Other selling costs" />
-                </div>
                 <Field name="reference" label="Order reference" />
                 <label className="field">
                   <span>Notes</span>
                   <textarea name="notes" maxLength={4000} />
                 </label>
-                <p className="form-note">
-                  Only add costs you paid. Fees come out of the payout; postage, packaging and other
-                  costs use the sale date. Unpaid sales aren’t received cash.
-                </p>
               </div>
             </details>
-            <p className="form-note">
-              This records a sale you confirm yourself. It doesn’t check Vinted or Whatnot for
-              sales.
-            </p>
           </>
         )}
         {form.kind === 'expense' && (
@@ -763,16 +809,30 @@ export default function RecordForm({
         )}
         {form.kind === 'salePrice' && (
           <>
-            <p className="selling-item">
-              <strong>{itemName(form.item, lot)}</strong>
-              <span>Purchase cost {gbp(form.line.cost_pence)}</span>
-            </p>
+            <SaleItemHeading item={form.item} name={itemName(form.item, lot)} demo={demo}>
+              <p>Awaiting payout</p>
+            </SaleItemHeading>
+            <dl className="sales-current-price">
+              <div>
+                <dt>Current selling price</dt>
+                <dd>{gbp(form.line.gross_pence)}</dd>
+              </div>
+              <div>
+                <dt>Purchase cost</dt>
+                <dd>{gbp(form.line.cost_pence)}</dd>
+              </div>
+            </dl>
             <MoneyField
               name="gross_pence"
-              label="Selling price"
+              label="Corrected selling price"
               value={form.line.gross_pence}
               required
             />
+            <p className="sales-note">
+              {demo
+                ? 'The demo saves the corrected price in this browser.'
+                : 'Saving updates the sale totals and keeps both prices in the transaction audit.'}
+            </p>
           </>
         )}
         {form.kind === 'price' && (
@@ -875,11 +935,37 @@ export default function RecordForm({
               ))}
           </>
         )}
-        {form.kind === 'payout' && (
+        {transaction && transactionAmounts && (
+          <SaleItemHeading
+            item={transactionItem || undefined}
+            name={
+              transactionLines.length > 1
+                ? `${transactionLines.length} items sold together`
+                : transactionItem
+                  ? itemName(
+                      transactionItem,
+                      data.lots.find((lot) => lot.id === transactionItem.lot_id),
+                    )
+                  : 'Sale'
+            }
+            demo={demo}
+          >
+            <p>
+              {transaction.channel} · {formatAddedDate(transaction.sold_on)}
+            </p>
+          </SaleItemHeading>
+        )}
+        {form.kind === 'payout' && transactionAmounts && (
           <>
-            <p className="form-note">
-              Record the date funds actually arrived. Gross sale value minus marketplace fees is
-              treated as the cash receipt.
+            <dl className="sales-current-price">
+              <div>
+                <dt>Recorded payout after platform fees</dt>
+                <dd>{gbp(transactionAmounts.gross - transactionAmounts.fees)}</dd>
+              </div>
+            </dl>
+            <p className="sales-note">
+              Enter the date the money arrived. Recording it updates money received and cash
+              position. Sales and profit stay the same.
             </p>
             <Field
               name="date"
@@ -891,14 +977,25 @@ export default function RecordForm({
             />
           </>
         )}
-        {form.kind === 'reverse' && (
+        {form.kind === 'reverse' && transactionAmounts && (
           <>
-            <p className="form-note">
+            <p className="sales-note">
               {form.sale.payout_on
-                ? 'Record a full refund and return the item to stock. The original sale and costs stay in history.'
-                : 'Cancel this unpaid sale and return the item to stock. Any incurred shipping and packaging costs stay in history.'}{' '}
-              Partial refunds are not supported in this beta.
+                ? 'Record a full refund and make the sold stock available to resell. The original sale and all recorded selling costs stay in your history.'
+                : 'Cancel the unpaid sale and make the sold stock available to resell. Any recorded selling costs stay in your totals and the original sale stays in your history.'}
             </p>
+            {form.sale.payout_on && (
+              <dl className="sales-current-price">
+                <div>
+                  <dt>Full cash refund</dt>
+                  <dd>{gbp(transactionAmounts.gross)}</dd>
+                </div>
+                <div>
+                  <dt>Retained selling costs</dt>
+                  <dd>{gbp(transactionAmounts.retained)}</dd>
+                </div>
+              </dl>
+            )}
             <Field
               name="date"
               label={form.sale.payout_on ? 'Refund date' : 'Cancellation date'}
@@ -907,11 +1004,6 @@ export default function RecordForm({
               min={form.sale.payout_on ?? form.sale.sold_on}
               required
             />
-            <p className="form-note">
-              {form.sale.payout_on
-                ? `Full cash refund: ${gbp(data.lines.filter((l) => l.sale_id === form.sale.id).reduce((a, l) => a + l.gross_pence, 0))}. Marketplace fees and direct selling costs are not assumed to be refunded.`
-                : 'An unpaid sale with marketplace fees requires fee reconciliation before cancellation.'}
-            </p>
           </>
         )}
         {form.kind === 'invite' && (
@@ -935,7 +1027,7 @@ export default function RecordForm({
           </p>
         )}
         <footer>
-          {stockDialog && busy && (
+          {(stockDialog || saleDialog) && busy && (
             <span className="stock-saving" role="status">
               Saving…
             </span>
@@ -959,16 +1051,20 @@ export default function RecordForm({
                   : form.kind === 'price'
                     ? 'Save purchase price'
                     : form.kind === 'reverse'
-                      ? 'Confirm return'
-                      : form.kind === 'sale'
-                        ? 'Confirm Sale'
-                        : form.kind === 'single'
-                          ? 'Save Item'
-                          : form.kind === 'bundle'
-                            ? 'Save Bundle'
-                            : form.kind === 'edit' || form.kind === 'salePrice'
-                              ? 'Save changes'
-                              : 'Save record'}
+                      ? form.sale.payout_on
+                        ? 'Confirm refund'
+                        : 'Confirm cancellation'
+                      : form.kind === 'payout'
+                        ? 'Save payout'
+                        : form.kind === 'sale'
+                          ? 'Confirm Sale'
+                          : form.kind === 'single'
+                            ? 'Save Item'
+                            : form.kind === 'bundle'
+                              ? 'Save Bundle'
+                              : form.kind === 'edit' || form.kind === 'salePrice'
+                                ? 'Save changes'
+                                : 'Save record'}
             {!busy && <Check size={16} />}
           </button>
         </footer>
@@ -978,5 +1074,5 @@ export default function RecordForm({
 }
 
 function salePricePreview(line: SaleLine) {
-  return `Updated item profit ${gbp(profit(line))}`;
+  return `Updated item profit ${displayMoney(profit(line))}`;
 }

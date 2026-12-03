@@ -80,7 +80,7 @@ async function start(page: Page, info: TestInfo, data: Snapshot, theme = 'light'
   await nav(page, info).getByRole('button', { name: 'Sales', exact: true }).click();
 }
 const filter = (page: Page) => page.getByRole('group', { name: 'Payout selection filter' });
-const all = (page: Page) => filter(page).getByRole('button', { name: 'All', exact: true });
+const all = (page: Page) => filter(page).getByRole('button', { name: 'All sales', exact: true });
 const awaiting = (page: Page) =>
   filter(page).getByRole('button', { name: 'Awaiting payout', exact: true });
 async function access(page: Page) {
@@ -97,13 +97,19 @@ for (const theme of ['light', 'dark']) {
     await start(page, info, fixture(), theme);
     const before = await page.evaluate((key) => localStorage.getItem(key), DEMO_KEY);
     await expect(awaiting(page)).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.sale-row')).toHaveCount(2);
-    await expect(page.locator('.sale-row .item-title')).toHaveText([
+    await expect(page.locator('.sales-row')).toHaveCount(2);
+    await expect(page.locator('.sales-row .sales-row-description strong')).toHaveText([
       'Unpaid jacket',
       'Zero-value sale',
     ]);
     await expect(page.getByRole('status')).toHaveText('2 sales shown');
-    await expect(page.getByRole('button', { name: 'Record payout', exact: true })).toHaveCount(2);
+    for (const item of ['Unpaid jacket', 'Zero-value sale']) {
+      await page.getByRole('button', { name: item, exact: true }).click();
+      await expect(
+        page.getByRole('dialog').getByRole('button', { name: 'Record payout', exact: true }),
+      ).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
     await access(page);
     await filter(page).evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.evaluate(() => window.scrollBy(0, -80));
@@ -117,15 +123,24 @@ for (const theme of ['light', 'dark']) {
     expect(await all(page).evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
     await page.keyboard.press('Enter');
     await expect(all(page)).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.sale-row .item-title')).toHaveText([
+    await expect(page.locator('.sales-row .sales-row-description strong')).toHaveText([
       'Unpaid jacket',
       'Paid dress',
       'Refunded shirt',
       'Cancelled trousers',
       'Zero-value sale',
     ]);
-    await expect(page.getByRole('button', { name: 'Record payout', exact: true })).toHaveCount(2);
-    await expect(page.getByRole('button', { name: 'Return / refund' })).toHaveCount(1);
+    for (const [name, action] of [
+      ['Unpaid jacket', 'Record payout'],
+      ['Zero-value sale', 'Record payout'],
+      ['Paid dress', 'Return / refund'],
+    ]) {
+      await page.getByRole('button', { name, exact: true }).click();
+      await expect(
+        page.getByRole('dialog').getByRole('button', { name: action, exact: true }),
+      ).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
     await expect(page.getByRole('status')).toHaveText('5 sales shown');
     await access(page);
     await filter(page).evaluate((el) => el.scrollIntoView({ block: 'start' }));
@@ -135,16 +150,16 @@ for (const theme of ['light', 'dark']) {
       fullPage: false,
     });
     await page.getByLabel('Search sales').fill('Paid dress');
-    await expect(page.locator('.sale-row')).toHaveCount(1);
+    await expect(page.locator('.sales-row')).toHaveCount(1);
     await awaiting(page).click();
     await expect(page.getByText('No matching sales', { exact: true })).toBeVisible();
     await page.getByLabel('Search sales').fill('');
-    await expect(page.locator('.sale-row')).toHaveCount(2);
+    await expect(page.locator('.sales-row')).toHaveCount(2);
     await all(page).click();
     await nav(page, info).getByRole('button', { name: 'Home', exact: true }).click();
     await nav(page, info).getByRole('button', { name: 'Sales', exact: true }).click();
     await expect(awaiting(page)).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.sale-row')).toHaveCount(2);
+    await expect(page.locator('.sales-row')).toHaveCount(2);
     expect(await page.evaluate((key) => localStorage.getItem(key), DEMO_KEY)).toBe(before);
     await all(page).click();
     await page.reload();
@@ -158,12 +173,17 @@ for (const theme of ['light', 'dark']) {
   }, info) => {
     await start(page, info, fixture(), theme);
     for (let i = 0; i < 2; i++) {
-      await page.getByRole('button', { name: 'Record payout', exact: true }).first().click();
+      await page
+        .getByRole('region', { name: 'Sales', exact: true })
+        .getByRole('button')
+        .first()
+        .click();
+      await page.getByRole('button', { name: 'Record payout', exact: true }).click();
       const dialog = page.getByRole('dialog');
       await dialog.getByLabel('Payout received on').fill('2026-10-05');
-      await dialog.getByRole('button', { name: 'Save record' }).click();
+      await dialog.getByRole('button', { name: 'Save payout' }).click();
       await expect(dialog).not.toBeVisible();
-      await expect(page.locator('.sale-row')).toHaveCount(1 - i);
+      await expect(page.locator('.sales-row')).toHaveCount(1 - i);
     }
     await expect(page.getByText('No sales awaiting payout', { exact: true })).toBeVisible();
     await access(page);
@@ -172,19 +192,26 @@ for (const theme of ['light', 'dark']) {
       fullPage: true,
     });
     await all(page).click();
-    await expect(page.locator('.sale-row')).toHaveCount(5);
-    await expect(page.getByRole('button', { name: 'Record payout', exact: true })).toHaveCount(0);
-    await expect(
-      page.locator('.sale-row .tag').filter({ hasText: 'Payout 2026-10-05' }),
-    ).toHaveCount(2);
+    await expect(page.locator('.sales-row')).toHaveCount(5);
+    for (const item of ['Unpaid jacket', 'Zero-value sale']) {
+      await page.getByRole('button', { name: item, exact: true }).click();
+      const detail = page.getByRole('dialog', { name: 'Sale details' });
+      await expect(detail.getByRole('button', { name: 'Record payout', exact: true })).toHaveCount(
+        0,
+      );
+      await expect(detail.getByText('Paid', { exact: true })).toBeVisible();
+      await detail.locator('summary').filter({ hasText: 'Financial breakdown' }).click();
+      await expect(detail.locator('time[datetime="2026-10-05"]')).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
   });
 }
 
 test('empty sales keep the existing first-sale guidance', async ({ page }, info) => {
   await start(page, info, emptyDemo());
-  await expect(page.getByText('A fresh start for your sales', { exact: true })).toBeVisible();
+  await expect(page.getByText('No sales recorded yet', { exact: true })).toBeVisible();
   await all(page).click();
-  await expect(page.getByText('A fresh start for your sales', { exact: true })).toBeVisible();
+  await expect(page.getByText('No sales recorded yet', { exact: true })).toBeVisible();
 });
 
 test('opening Sales after a resale resets All and keeps the refunded sale as history', async ({
@@ -201,11 +228,15 @@ test('opening Sales after a resale resets All and keeps the refunded sale as his
   await dialog.getByRole('button', { name: 'Confirm Sale', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(awaiting(page)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.sale-row')).toHaveCount(3);
-  await expect(page.locator('.sale-row .tag').filter({ hasText: 'Refunded' })).toHaveCount(0);
+  await expect(page.locator('.sales-row')).toHaveCount(3);
+  await expect(
+    page.locator('.sales-row .sales-status').filter({ hasText: 'Refunded' }),
+  ).toHaveCount(0);
   await all(page).click();
-  await expect(page.locator('.sale-row')).toHaveCount(6);
-  await expect(page.locator('.sale-row .tag').filter({ hasText: 'Refunded' })).toHaveCount(1);
+  await expect(page.locator('.sales-row')).toHaveCount(6);
+  await expect(
+    page.locator('.sales-row .sales-status').filter({ hasText: 'Refunded' }),
+  ).toHaveCount(1);
 });
 
 test('filters and counts include an outstanding sale after 1,000 recorded payouts', async ({
@@ -224,9 +255,9 @@ test('filters and counts include an outstanding sale after 1,000 recorded payout
   data.sales.push(original.sales[0]);
   data.lines.push({ ...original.lines[0], item_id: data.items[0].id });
   await start(page, info, data);
-  await expect(page.locator('.sale-row')).toHaveCount(1);
+  await expect(page.locator('.sales-row')).toHaveCount(1);
   await expect(page.getByRole('status')).toHaveText('1 sale shown');
   await all(page).click();
-  await expect(page.locator('.sale-row')).toHaveCount(1001);
+  await expect(page.locator('.sales-row')).toHaveCount(1001);
   await expect(page.getByRole('status')).toHaveText('1001 sales shown');
 });

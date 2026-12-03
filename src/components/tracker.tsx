@@ -34,22 +34,13 @@ import { loadDemo, saveDemo } from '@/lib/demo-storage';
 import { activeInventory } from '@/lib/inventory';
 import { readDemoFile, clearDemoFiles } from '@/lib/demo-files';
 import type { Snapshot, Workspace, Lot } from '@/lib/types';
-import {
-  gbp,
-  totals,
-  profit,
-  costs,
-  csv,
-  taxYear,
-  taxYearFor,
-  inRange,
-  reportMonths,
-} from '@/lib/money';
+import { gbp, totals, profit, csv, taxYear, taxYearFor, inRange, reportMonths } from '@/lib/money';
 import RecordForm, { type FormKind, labelStatus, today } from './forms';
 import { ItemPhoto, Chart } from './visuals';
 import Home from './home';
 import Stock from './stock';
-import { AddChoice, SaleChoice, CashPosition, itemName } from './simple-ui';
+import { AddChoice, SaleChoice, itemName } from './simple-ui';
+import Sales, { SaleDetails, awaitingPayout, type SalesView } from './sales';
 import { ThemeControl } from './theme';
 import { PasswordSettings, SignIn } from './auth';
 type Tab =
@@ -63,7 +54,7 @@ const nav = [
 const pageTitles: Record<Tab, string> = {
   overview: 'Overview',
   inventory: 'Stock',
-  sales: 'Your sales',
+  sales: 'Sales',
   more: 'A little more',
   bundles: 'Purchases & bundles',
   reports: 'Reports',
@@ -179,13 +170,14 @@ export default function Tracker() {
     [workspaces, setWorkspaces] = useState<Workspace[]>([]),
     [tab, setTab] = useState<Tab>('overview'),
     [form, setForm] = useState<FormKind | null>(null),
-    [quick, setQuick] = useState<'add' | 'sale' | null>(null),
+    [quick, setQuick] = useState<'add' | 'addMenu' | 'sale' | null>(null),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false),
     [email, setEmail] = useState(''),
     [search, setSearch] = useState(''),
-    [payoutFilter, setPayoutFilter] = useState<'awaiting' | 'all'>('awaiting'),
+    [payoutFilter, setPayoutFilter] = useState<SalesView>('awaiting'),
+    [saleId, setSaleId] = useState<string | null>(null),
     [year, setYear] = useState(Number(today().slice(0, 4))),
     [reportPeriod, setReportPeriod] = useState('year'),
     [reportEntry, setReportEntry] = useState<'dates' | 'chart' | null>(null),
@@ -204,8 +196,10 @@ export default function Tracker() {
   );
   const [passwordDestination, setPasswordDestination] = useState(false);
   const workspaceId = data?.workspace.id;
+  const sale = data?.sales.find((record) => record.id === saleId);
   useEffect(() => {
-    if (mode === 'app' && tab === 'overview' && workspaceId) window.scrollTo(0, 0);
+    if (mode === 'app' && (tab === 'overview' || tab === 'sales') && workspaceId)
+      window.scrollTo(0, 0);
   }, [mode, tab, workspaceId]);
   const clearSession = useCallback(() => {
     sessionVersion.current++;
@@ -219,6 +213,7 @@ export default function Tracker() {
     setInvitations([]);
     setEmail('');
     setForm(null);
+    setSaleId(null);
     setQuick(null);
     setActiveLot(null);
     setSearch('');
@@ -416,8 +411,10 @@ export default function Tracker() {
           )
         : undefined;
     if (newLine) {
+      const recordedSale = next.sales.find((record) => record.id === newLine.sale_id);
       setTab('sales');
-      setPayoutFilter('awaiting');
+      setSearch('');
+      setPayoutFilter(recordedSale && awaitingPayout(recordedSale) ? 'awaiting' : 'all');
     }
     setNotice(
       newLine
@@ -428,7 +425,15 @@ export default function Tracker() {
             ? form?.kind === 'bundle'
               ? 'Bundle saved. Your items are ready to edit.'
               : 'Item saved.'
-            : 'Saved. You’re up to date.',
+            : action === 'sale_price'
+              ? 'Sale price updated.'
+              : action === 'payout'
+                ? 'Payout recorded.'
+                : action === 'reverse' && form?.kind === 'reverse'
+                  ? form.sale.payout_on
+                    ? 'Refund recorded. Stock is available to resell.'
+                    : 'Sale cancelled. Stock is available to resell.'
+                  : 'Saved. You’re up to date.',
     );
   }
   async function createWorkspace(e: FormEvent<HTMLFormElement>) {
@@ -471,6 +476,7 @@ export default function Tracker() {
     setError('');
     setNotice('');
     setForm(null);
+    setSaleId(null);
     setQuick(null);
     setActiveLot(null);
     try {
@@ -516,8 +522,13 @@ export default function Tracker() {
       setBusy(false);
     }
   }
+  function reloadWorkspace(id: string) {
+    if (demo) window.location.reload();
+    else void changeWorkspace(id);
+  }
   function go(t: Tab) {
     setTab(t);
+    setSaleId(null);
     setReportEntry(null);
     if (t === 'sales') setPayoutFilter('awaiting');
     setSearch('');
@@ -728,23 +739,6 @@ export default function Tracker() {
       </main>
     );
   const t = totals(data);
-  const recent = [...data.sales].sort(
-    (a, b) => b.sold_on.localeCompare(a.sold_on) || b.created_at.localeCompare(a.created_at),
-  );
-  // Match record_payout eligibility; cancelled sales also have no payout date.
-  const payoutSales =
-    payoutFilter === 'all'
-      ? recent
-      : recent.filter((sale) => sale.state === 'completed' && sale.payout_on === null);
-  const visibleSales = payoutSales.filter((s) => {
-    if (tab !== 'sales') return false;
-    if (!search) return true;
-    const names = data.lines
-      .filter((l) => l.sale_id === s.id)
-      .map((l) => data.items.find((i) => i.id === l.item_id)?.title)
-      .join(' ');
-    return `${names} ${s.channel} ${s.reference}`.toLowerCase().includes(search.toLowerCase());
-  });
   const report = totals(data, start, end);
   const purchaseCards = data.lots.filter((l) =>
     l.title.toLowerCase().includes(search.toLowerCase()),
@@ -904,7 +898,7 @@ export default function Tracker() {
   }
   return (
     <div
-      className={`app-shell${tab === 'overview' ? ' overview-screen' : ''}${tab === 'inventory' || tab === 'bundles' ? ' inventory-screen' : ''}`}
+      className={`app-shell${tab === 'overview' ? ' overview-screen' : ''}${tab === 'inventory' || tab === 'bundles' ? ' inventory-screen' : ''}${tab === 'sales' ? ' sales-screen' : ''}`}
     >
       <aside className="sidebar">
         <Wordmark />
@@ -1008,10 +1002,10 @@ export default function Tracker() {
             </button>
           )}
           <div
-            className={`page-heading simple-heading${tab === 'inventory' ? ' stock-heading' : ''}`}
+            className={`page-heading simple-heading${tab === 'inventory' ? ' stock-heading' : tab === 'sales' ? ' sales-heading' : ''}`}
           >
             <div>
-              <div className="eyebrow">HALOCLOSET TRACKER</div>
+              {tab !== 'sales' && <div className="eyebrow">HALOCLOSET TRACKER</div>}
               <h1>{pageTitles[tab]}</h1>
               {tab === 'overview' && <p>Your business at a glance.</p>}
             </div>
@@ -1022,7 +1016,13 @@ export default function Tracker() {
               </button>
             )}
             {tab === 'sales' && (
-              <button className="primary" onClick={() => setQuick('sale')}>
+              <button
+                className="primary"
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setQuick('sale');
+                }}
+              >
                 <Plus size={19} />
                 Record Sale
               </button>
@@ -1069,10 +1069,7 @@ export default function Tracker() {
               expenses={() => go('expenses')}
               history={() => openHomeReports('chart')}
               annualReports={() => openHomeReports('dates')}
-              retry={() => {
-                if (demo) window.location.reload();
-                else void changeWorkspace(data.workspace.id);
-              }}
+              retry={() => reloadWorkspace(data.workspace.id)}
             />
           )}
           {tab === 'inventory' && (
@@ -1251,155 +1248,19 @@ export default function Tracker() {
             </>
           )}
           {tab === 'sales' && (
-            <>
-              <CashPosition data={data} reports={() => go('reports')} />
-              <div className="inventory-summary">
-                <span>
-                  <b>{gbp(t.gross - t.revenueReversed)}</b> sales after refunds
-                </span>
-                <span>
-                  <b>{gbp(t.profit)}</b> profit on sold items
-                </span>
-                <span>
-                  <b>{gbp(t.unpaid)}</b> not yet received
-                </span>
-              </div>
-              <div className="toolbar">
-                <label className="search">
-                  <Search size={17} />
-                  <input
-                    aria-label="Search sales"
-                    placeholder="Search item, channel or order reference…"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </label>
-                <button className="secondary" onClick={() => setQuick('sale')}>
-                  Choose an item to sell <ArrowRight size={15} />
-                </button>
-              </div>
-              <div className="payout-filter">
-                <div className="segment" role="group" aria-label="Payout selection filter">
-                  <button
-                    type="button"
-                    aria-pressed={payoutFilter === 'awaiting'}
-                    aria-controls="payout-selection"
-                    className={payoutFilter === 'awaiting' ? 'selected' : ''}
-                    onClick={() => setPayoutFilter('awaiting')}
-                  >
-                    Awaiting payout
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={payoutFilter === 'all'}
-                    aria-controls="payout-selection"
-                    className={payoutFilter === 'all' ? 'selected' : ''}
-                    onClick={() => setPayoutFilter('all')}
-                  >
-                    All
-                  </button>
-                </div>
-                <span role="status" className="muted">
-                  {visibleSales.length} {visibleSales.length === 1 ? 'sale' : 'sales'} shown
-                </span>
-              </div>
-              <section className="panel sales-panel" id="payout-selection" aria-label="Sales">
-                {!recent.length ? (
-                  <Empty
-                    title="A fresh start for your sales"
-                    description="Choose an item from your stock, then confirm its sale."
-                    action={() => go('inventory')}
-                    label="Open Stock"
-                  />
-                ) : !payoutSales.length && payoutFilter === 'awaiting' ? (
-                  <Empty
-                    title="No sales awaiting payout"
-                    description="Every eligible sale has its payout recorded. Choose All to view your sales history."
-                  />
-                ) : !visibleSales.length ? (
-                  <Empty
-                    title="No matching sales"
-                    description="Try a different search or choose All to search your sales history."
-                  />
-                ) : (
-                  visibleSales.map((s) => {
-                    const lines = data.lines.filter((l) => l.sale_id === s.id),
-                      item = data.items.find((i) => i.id === lines[0].item_id)!;
-                    return (
-                      <article className="sale-row" key={s.id}>
-                        <ItemPhoto item={item} demo={demo} />
-                        <div className="sale-info">
-                          <button
-                            className="item-title"
-                            onClick={() => openForm({ kind: 'edit', item })}
-                          >
-                            {itemName(
-                              item,
-                              data.lots.find((l) => l.id === item.lot_id),
-                            )}
-                          </button>
-                          <small>
-                            {s.channel} · {s.sold_on} · {s.reference || 'No order reference'}
-                          </small>
-                          <span className="tag">
-                            {s.state === 'completed'
-                              ? s.payout_on
-                                ? `Payout ${s.payout_on}`
-                                : 'Awaiting payout'
-                              : `${labelStatus(s.state)} · ${s.reversed_on}`}
-                          </span>
-                        </div>
-                        <div className="sale-value">
-                          <strong>{gbp(lines.reduce((a, l) => a + l.gross_pence, 0))}</strong>
-                          <small
-                            className={
-                              lines.reduce((a, l) => a + profit(l), 0) >= 0
-                                ? 'positive'
-                                : 'negative'
-                            }
-                          >
-                            {s.state === 'completed'
-                              ? `${gbp(lines.reduce((a, l) => a + profit(l), 0))} item profit`
-                              : `${gbp(-lines.reduce((a, l) => a + costs(l), 0))} retained costs`}
-                          </small>
-                        </div>
-                        {s.state === 'completed' && (
-                          <div className="sale-actions">
-                            {!s.payout_on && (
-                              <>
-                                <button
-                                  className="secondary"
-                                  onClick={() => openForm({ kind: 'payout', sale: s })}
-                                >
-                                  Record payout
-                                </button>
-                                {lines.length === 1 && (
-                                  <button
-                                    className="secondary"
-                                    onClick={(event) => {
-                                      event.currentTarget.focus({ preventScroll: true });
-                                      openForm({ kind: 'salePrice', item, line: lines[0] });
-                                    }}
-                                  >
-                                    Edit sale
-                                  </button>
-                                )}
-                              </>
-                            )}
-                            <button
-                              className="text-link"
-                              onClick={() => openForm({ kind: 'reverse', sale: s })}
-                            >
-                              {s.payout_on ? 'Return / refund' : 'Cancel sale'}
-                            </button>
-                          </div>
-                        )}
-                      </article>
-                    );
-                  })
-                )}
-              </section>
-            </>
+            <Sales
+              data={data}
+              demo={demo}
+              summary={t}
+              view={payoutFilter}
+              setView={setPayoutFilter}
+              search={search}
+              setSearch={setSearch}
+              open={(sale) => setSaleId(sale.id)}
+              reports={() => go('reports')}
+              stock={() => go('inventory')}
+              retry={() => reloadWorkspace(data.workspace.id)}
+            />
           )}
           {tab === 'reports' && (
             <>
@@ -1873,8 +1734,11 @@ export default function Tracker() {
               <button
                 className="nav-add"
                 aria-label="Add"
-                aria-pressed={quick === 'add'}
-                onClick={() => setQuick('add')}
+                aria-pressed={quick === 'addMenu'}
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setQuick('addMenu');
+                }}
               >
                 <span className="nav-add-icon">
                   <Plus size={25} />
@@ -1898,8 +1762,10 @@ export default function Tracker() {
           </ReactFragment>
         ))}
       </nav>
-      {quick === 'add' && (
+      {(quick === 'add' || quick === 'addMenu') && (
         <AddChoice
+          key={quick}
+          sell={quick === 'addMenu' ? () => setQuick('sale') : undefined}
           close={() => setQuick(null)}
           choose={(kind) => {
             setQuick(null);
@@ -1907,16 +1773,22 @@ export default function Tracker() {
           }}
         />
       )}
-      {quick === 'sale' && (
+      {quick === 'sale' && !form && (
         <SaleChoice
           data={data}
           demo={demo}
           close={() => setQuick(null)}
           add={() => setQuick('add')}
-          choose={(item) => {
-            setQuick(null);
-            openForm({ kind: 'sale', item });
-          }}
+          choose={(item) => openForm({ kind: 'sale', item })}
+        />
+      )}
+      {sale && !form && (
+        <SaleDetails
+          sale={sale}
+          data={data}
+          demo={demo}
+          close={() => setSaleId(null)}
+          open={openForm}
         />
       )}
       {form && (
@@ -1927,9 +1799,22 @@ export default function Tracker() {
           demo={demo}
           save={save}
           close={() => setForm(null)}
+          onSaved={() => {
+            setForm(null);
+            setQuick(null);
+            setSaleId(null);
+            if (
+              tab === 'sales' &&
+              payoutFilter === 'awaiting' &&
+              (form.kind === 'payout' || form.kind === 'reverse')
+            ) {
+              requestAnimationFrame(() => document.getElementById('sales-view-awaiting')?.focus());
+            }
+          }}
           open={openForm}
           viewPurchase={(lot) => {
             setForm(null);
+            setQuick(null);
             go('bundles');
             setActiveLot(lot);
           }}
