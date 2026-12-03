@@ -10,7 +10,10 @@ function navigation(page: Page, info: TestInfo) {
 }
 async function more(page: Page, info: TestInfo, name: string) {
   await navigation(page, info).getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('button', { name: new RegExp('^' + name) }).click();
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: new RegExp('^' + name) })
+    .click();
 }
 async function details(page: Page) {
   await page.getByRole('dialog').locator('summary').filter({ hasText: 'More Details' }).click();
