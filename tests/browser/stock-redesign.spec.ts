@@ -45,17 +45,18 @@ test('Stock keeps workspace totals separate from purchase-date filters and can r
   await nav(page, info).getByRole('button', { name: 'Stock', exact: true }).click();
   await expect(summary(page)).toContainText('£33.00');
   await expect(page.locator('.item-title')).toHaveCount(2);
-  const filters = page.locator('summary').filter({ hasText: 'More filters' });
+  const filters = page.getByRole('button', { name: /^Filters and sort/ });
   await filters.click();
   await page.getByLabel('Filter by date field').selectOption('purchased');
   await page.getByRole('combobox', { name: 'Purchase date', exact: true }).selectOption('7');
-  await expect(filters).toContainText('1 active');
+  await expect(filters).toHaveAccessibleName('Filters and sort, 1 active');
   await expect(page.locator('.item-title')).toHaveText(['Recent purchase']);
   await expect(summary(page)).toContainText('£33.00');
   await page.getByRole('button', { name: 'Reset filters', exact: true }).click();
   await expect(page.getByLabel('Filter by date field')).toHaveValue('added');
   await expect(page.getByRole('combobox', { name: 'Date added', exact: true })).toHaveValue('any');
   await expect(page.locator('.item-title')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.getByRole('button', { name: 'Grid view', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Grid view', exact: true })).toHaveAttribute(
     'aria-pressed',
@@ -78,6 +79,44 @@ test('Stock keeps workspace totals separate from purchase-date filters and can r
   await expect(page.getByRole('region', { name: 'Items and allocated costs' })).toContainText(
     'Allocated £18.00',
   );
+});
+
+test('mobile defaults to grid, remembers List and exposes active sort with keyboard controls', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openDemo(page, purchase(emptyDemo(), 'Synthetic canvas jacket', '2026-12-02', 2300));
+  const openStock = () =>
+    page
+      .getByRole('navigation', { name: 'Mobile navigation' })
+      .getByRole('button', { name: 'Stock', exact: true })
+      .click();
+  await openStock();
+  const grid = page.getByRole('button', { name: 'Grid view', exact: true });
+  const list = page.getByRole('button', { name: 'List view', exact: true });
+  await expect(grid).toHaveAttribute('aria-pressed', 'true');
+  await list.click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Explore the local demo' }).click();
+  await openStock();
+  await expect(list).toHaveAttribute('aria-pressed', 'true');
+  const filters = page.getByRole('button', { name: /^Filters and sort/ });
+  await filters.focus();
+  await page.keyboard.press('Enter');
+  await expect(filters).toHaveAttribute('aria-expanded', 'true');
+  const sort = page.getByLabel('Sort stock');
+  await page.keyboard.press('Tab');
+  await expect(sort).toBeFocused();
+  await sort.selectOption('purchased-oldest');
+  await page.keyboard.press('Escape');
+  await expect(filters).toBeFocused();
+  await expect(filters).toHaveAttribute('aria-expanded', 'false');
+  await expect(filters).toHaveAccessibleName('Filters and sort, 1 active');
+  await filters.click();
+  await expect(sort).toHaveValue('purchased-oldest');
+  await page.getByRole('button', { name: 'Reset all' }).click();
+  await expect(sort).toHaveValue('added-newest');
+  await expect(filters).toHaveAccessibleName('Filters and sort');
 });
 
 test('photo draft can be replaced or cleared, with one stock save and the saved photo intact', async ({
@@ -162,10 +201,15 @@ for (const theme of ['light', 'dark']) {
     await openDemo(
       page,
       purchase(
-        emptyDemo(),
-        'Sample long stock title for a lightweight wool overcoat in charcoal',
-        '2026-10-08',
-        100000000,
+        purchase(
+          emptyDemo(),
+          'Sample long stock title for a lightweight wool overcoat in charcoal',
+          '2026-10-08',
+          100000000,
+        ),
+        'Sample scarf',
+        '2026-10-01',
+        0,
       ),
     );
     await page
@@ -173,12 +217,63 @@ for (const theme of ['light', 'dark']) {
       .getByRole('button', { name: 'Stock', exact: true })
       .filter({ visible: true })
       .click();
-    for (const width of [375, 390, 430, 768, 1440]) {
+    for (const width of [320, 375, 390, 430, 768, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       await expect(summary(page)).toContainText('£1,000,000.00');
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       );
+      if (width <= 430) {
+        await expect(page.getByRole('button', { name: 'Grid view' })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+        const boxes = await page.locator('.item-card').evaluateAll((cards) =>
+          cards.map((card) => {
+            const { top, width, height } = card.getBoundingClientRect();
+            return { top, width, height };
+          }),
+        );
+        expect(boxes[0]).toEqual(boxes[1]);
+        await expect(page.getByText('No photo yet', { exact: true })).toHaveCount(2);
+        await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+        const mobile = page.getByRole('navigation', { name: 'Mobile navigation' });
+        const lastAction = page
+          .locator('.item-card')
+          .last()
+          .getByRole('button', { name: 'Mark Sold' });
+        const [navBox, actionBox] = await Promise.all([
+          mobile.boundingBox(),
+          lastAction.boundingBox(),
+        ]);
+        expect(actionBox!.y + actionBox!.height).toBeLessThanOrEqual(navBox!.y);
+        await page.evaluate(() => scrollTo(0, 0));
+      }
+      if (width === 320) {
+        const filter = page.getByRole('button', { name: /^Filters and sort/ });
+        await filter.click();
+        await page.getByLabel('Filter by date field').selectOption('purchased');
+        await page
+          .getByRole('combobox', { name: 'Purchase date', exact: true })
+          .selectOption('custom');
+        const from = page.getByLabel('Purchased from');
+        const to = page.getByLabel('Purchased to');
+        await from.fill('2026-10-01');
+        await to.fill('2026-10-08');
+        await expect(filter).toHaveAccessibleName('Filters and sort, 1 active');
+        const [searchBox, filterBox, fromBox, toBox] = await Promise.all([
+          page.getByRole('searchbox', { name: 'Search stock' }).locator('..').boundingBox(),
+          filter.boundingBox(),
+          from.boundingBox(),
+          to.boundingBox(),
+        ]);
+        expect(searchBox!.x + searchBox!.width).toBeLessThan(filterBox!.x);
+        expect(fromBox!.width).toBeGreaterThan(160);
+        expect(toBox!.y).toBeGreaterThan(fromBox!.y);
+        await page.getByRole('button', { name: 'Reset all' }).click();
+        await page.getByRole('button', { name: 'Done', exact: true }).click();
+        await page.evaluate(() => scrollTo(0, 0));
+      }
       await page.getByRole('button', { name: 'Add Stock', exact: true }).click();
       await page.getByRole('button', { name: /^Add Single Item/ }).click();
       const dialog = page.getByRole('dialog');

@@ -85,38 +85,38 @@ export default function StockAttachment({
         )}
         {saved && <small>Saved photo</small>}
         {previewFailed && <small>Preview unavailable. You can choose another file.</small>}
-        <div className="stock-attachment-actions">
+      </div>
+      <div className="stock-attachment-actions">
+        <label className="stock-file-target">
+          {receipt ? (
+            <FileText size={16} aria-hidden="true" />
+          ) : (
+            <ImagePlus size={16} aria-hidden="true" />
+          )}
+          {receipt ? 'Choose file' : 'Choose photo'}
+          <input
+            ref={gallery}
+            aria-label={label}
+            name={name}
+            type="file"
+            accept={receipt ? `${images},application/pdf` : images}
+            onChange={(e) => select(e, camera.current)}
+          />
+        </label>
+        {!receipt && (
           <label className="stock-file-target">
-            {receipt ? (
-              <FileText size={16} aria-hidden="true" />
-            ) : (
-              <ImagePlus size={16} aria-hidden="true" />
-            )}
-            {receipt ? 'Choose file' : 'Choose photo'}
+            <Camera size={16} aria-hidden="true" /> Take a photo
             <input
-              ref={gallery}
-              aria-label={label}
-              name={name}
+              ref={camera}
+              name={`camera_${name}`}
+              aria-label={`Camera for ${label}`}
               type="file"
-              accept={receipt ? `${images},application/pdf` : images}
-              onChange={(e) => select(e, camera.current)}
+              accept={images}
+              capture="environment"
+              onChange={(e) => select(e, gallery.current)}
             />
           </label>
-          {!receipt && (
-            <label className="stock-file-target">
-              <Camera size={16} aria-hidden="true" /> Take a photo
-              <input
-                ref={camera}
-                name={`camera_${name}`}
-                aria-label={`Camera for ${label}`}
-                type="file"
-                accept={images}
-                capture="environment"
-                onChange={(e) => select(e, gallery.current)}
-              />
-            </label>
-          )}
-        </div>
+        )}
       </div>
     </div>
   );

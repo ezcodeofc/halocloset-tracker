@@ -4,6 +4,16 @@ Start the tracker with `npm run dev`, open `/` and select **Explore the local de
 
 Phase 4A uses `ezcodeofc/halocloset-2-stock` and reviews against `ezcodeofc/halocloset-2-home` at approved commit `13e12d2c37df58e485f4cee4f5455615d33c8561`. Stable `main` is `8b924528734fcb676c82a9b186f00fcfe2482790`. See the [Phase 3 Home review](phase-3-home.md) for the approved financial example and the [Phase 2.1 checklist](phase-2.1-financial-clarity.md#feature-preservation-checklist-for-implementation) for the previous baseline.
 
+## Phase 4A.1 mobile refinement
+
+Mobile Stock opens in a two-column grid. Desktop opens in List unless the browser has a saved view choice. The compact toolbar puts **Filters** next to search, and the panel contains all sort, status, purchase and date controls. Its count includes a non-default sort. **Reset filters** keeps the sort, while **Reset all** restores the default sort and clears filters. The panel closes with **Done** or **Escape** and restores focus to the trigger.
+
+Tap the photo or title to open the item, including its purchase and sale history. **Mark Sold** has its own target. The grid keeps the garment in frame, aligns purchase prices and retains dates, status and optional planned prices. The Stock chooser, camera and gallery targets, and stock forms use the existing dialog and save paths. The purchase fields stack on the narrowest phones.
+
+The review compares Phase 4A commit `8559e9594a6063b32b1c66457a038676b0c18dfc` with the refinement using the same synthetic inventory. The captures cover 320, 375, 390, 430, 768 and 1440px in both themes. They include active filters, Add Stock, attachments, item and purchase details, and price correction. The browser suite covers saved view preferences, keyboard use, date and sort preservation, long titles, missing photos, large prices, and the last card above the mobile navigation. Physical-device and connected Storage acceptance requirements are below.
+
+The full development suite passed 241 Edge and WebKit checks with 23 expected skips for project-specific coverage, the LAN-only demo, and the production-only probes. After the final 320px adjustment, the four light and dark responsive checks passed again in Edge and WebKit. TypeScript, formatting, all 115 Vitest checks, and the final Turbopack build passed. Four local production probes confirmed that `/design-preview` returned 404, and the examined production assets contained none of the checked preview fixture markers.
+
 ## Feature-preservation checklist
 
 | Area                             | Phase 4A behaviour and evidence                                                                                                                                                                                                                                                                                                                                                                                                             |

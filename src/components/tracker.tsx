@@ -1007,7 +1007,9 @@ export default function Tracker() {
               More
             </button>
           )}
-          <div className="page-heading simple-heading">
+          <div
+            className={`page-heading simple-heading${tab === 'inventory' ? ' stock-heading' : ''}`}
+          >
             <div>
               <div className="eyebrow">HALOCLOSET TRACKER</div>
               <h1>{pageTitles[tab]}</h1>
@@ -1077,7 +1079,6 @@ export default function Tracker() {
             <Stock
               data={data}
               demo={demo}
-              add={() => setQuick('add')}
               purchases={() => go('bundles')}
               available={t.available}
               stockCost={t.stockCost}

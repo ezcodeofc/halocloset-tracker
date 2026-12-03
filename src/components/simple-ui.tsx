@@ -35,26 +35,25 @@ export function AddChoice({
   return (
     <Modal title="Add Stock" close={close} className="stock-dialog stock-choice-dialog">
       <div className="quick-choices">
-        <p>Choose how you bought your stock.</p>
         <button className="choice-card" onClick={() => choose('single')}>
-          <span className="choice-icon">
-            <Shirt size={27} />
+          <span className="choice-icon" aria-hidden="true">
+            <Shirt size={22} />
           </span>
           <span>
             <strong>Add Single Item</strong>
             <small>One item with its own purchase cost.</small>
           </span>
-          <ArrowRight size={20} />
+          <ArrowRight size={17} aria-hidden="true" />
         </button>
         <button className="choice-card" onClick={() => choose('bundle')}>
-          <span className="choice-icon">
-            <Package size={27} />
+          <span className="choice-icon" aria-hidden="true">
+            <Package size={22} />
           </span>
           <span>
             <strong>Add Bundle</strong>
             <small>Several items bought together. The cost is split in exact pennies.</small>
           </span>
-          <ArrowRight size={20} />
+          <ArrowRight size={17} aria-hidden="true" />
         </button>
       </div>
     </Modal>

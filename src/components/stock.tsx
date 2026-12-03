@@ -1,8 +1,7 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ArrowUpRight,
-  ChevronDown,
   Search,
   SlidersHorizontal,
   Grid2X2,
@@ -25,12 +24,22 @@ import {
   type AddedPeriod,
   type StockSort,
 } from '@/lib/stock-dates';
+
+type StockView = 'grid' | 'list';
+const viewKey = 'halocloset-stock-view';
+const mobileStock = '(max-width: 760px)';
+
+function subscribeToWidth(onChange: () => void) {
+  const query = window.matchMedia(mobileStock);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+}
+
 export default function Stock({
   data,
   demo,
   edit,
   sell,
-  add,
   purchases,
   available,
   stockCost,
@@ -39,7 +48,6 @@ export default function Stock({
   demo: boolean;
   edit: (item: Item) => void;
   sell: (item: Item) => void;
-  add: () => void;
   purchases: () => void;
   available: number;
   stockCost: number;
@@ -47,8 +55,17 @@ export default function Stock({
   const [search, setSearch] = useState(''),
     [filter, setFilter] = useState('in_stock'),
     [status, setStatus] = useState('all'),
-    [lot, setLot] = useState(''),
-    [view, setView] = useState('list');
+    [lot, setLot] = useState('');
+  const [savedView, setSavedView] = useState<StockView | null>(null);
+  const isMobile = useSyncExternalStore(
+    subscribeToWidth,
+    () => window.matchMedia(mobileStock).matches,
+    () => false,
+  );
+  const view = savedView ?? (isMobile ? 'grid' : 'list');
+  const [showFilters, setShowFilters] = useState(false);
+  const panelId = useId();
+  const filterButton = useRef<HTMLButtonElement>(null);
   const [sort, setSort] = useState<StockSort>('added-newest');
   const [dateBasis, setDateBasis] = useState<'added' | 'purchased'>('added');
   const [period, setPeriod] = useState<AddedPeriod>('any');
@@ -57,8 +74,33 @@ export default function Stock({
   const range = addedRange(period, { from, to });
   const invalidRange = period === 'custom' && !!from && !!to && from > to;
   const lots = new Map(data.lots.map((purchase) => [purchase.id, purchase]));
-  const advancedCount = Number(status !== 'all') + Number(!!lot) + Number(period !== 'any');
-  const filtersActive = Boolean(search || filter !== 'in_stock' || advancedCount);
+  const filterCount = Number(status !== 'all') + Number(!!lot) + Number(period !== 'any');
+  const sortChanged = sort !== 'added-newest';
+  const panelCount = filterCount + Number(sortChanged);
+  const filtersActive = Boolean(search || filter !== 'in_stock' || filterCount);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(viewKey);
+      if (stored === 'grid' || stored === 'list') setSavedView(stored);
+    } catch {
+      // Stock still follows the viewport when browser preferences are unavailable.
+    }
+  }, []);
+
+  function chooseView(next: StockView) {
+    setSavedView(next);
+    try {
+      localStorage.setItem(viewKey, next);
+    } catch {
+      // The selected view still applies for the current visit.
+    }
+  }
+
+  function closeFilters() {
+    setShowFilters(false);
+    filterButton.current?.focus();
+  }
 
   function reset(nextFilter = 'in_stock') {
     setSearch('');
@@ -106,16 +148,154 @@ export default function Stock({
           <strong>{gbp(stockCost)}</strong>
         </div>
       </section>
-      <div className="stock-toolbar">
-        <label className="search">
-          <Search size={18} />
-          <input
-            aria-label="Search stock"
-            placeholder="Find a name, brand or SKU…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </label>
+      <div
+        className="stock-toolbar"
+        onKeyDown={(event) => {
+          if (showFilters && event.key === 'Escape' && !event.defaultPrevented) closeFilters();
+        }}
+      >
+        <div className="stock-search-row">
+          <label className="search">
+            <Search size={17} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search stock"
+              placeholder="Search stock"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            ref={filterButton}
+            className="stock-filter-button"
+            aria-label={`Filters and sort${panelCount ? `, ${panelCount} active` : ''}`}
+            aria-expanded={showFilters}
+            aria-controls={panelId}
+            onClick={() => setShowFilters(!showFilters)}
+          >
+            <SlidersHorizontal size={17} aria-hidden="true" />
+            Filters{panelCount > 0 && <span aria-hidden="true">{panelCount}</span>}
+          </button>
+        </div>
+        <section
+          id={panelId}
+          className="stock-filter-panel"
+          aria-label="Stock filters and sorting"
+          hidden={!showFilters}
+        >
+          <label className="field stock-sort">
+            <span>Sort stock</span>
+            <select value={sort} onChange={(e) => setSort(e.target.value as StockSort)}>
+              <option value="added-newest">Recently added first</option>
+              <option value="added-oldest">Oldest added first</option>
+              <option value="purchased-newest">Recently purchased first</option>
+              <option value="purchased-oldest">Oldest purchased first</option>
+            </select>
+          </label>
+          <div className="stock-filter-fields">
+            <label className="field">
+              <span>Item status</span>
+              <select
+                aria-label="Filter status"
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value);
+                  setFilter('all');
+                }}
+              >
+                <option value="all">All statuses</option>
+                {statuses.map((s) => (
+                  <option key={s} value={s}>
+                    {labelStatus(s)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Purchase / bundle</span>
+              <select
+                aria-label="Filter purchase lot"
+                value={lot}
+                onChange={(e) => setLot(e.target.value)}
+              >
+                <option value="">All purchases</option>
+                {data.lots.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Date field</span>
+              <select
+                aria-label="Filter by date field"
+                value={dateBasis}
+                onChange={(event) => setDateBasis(event.target.value as 'added' | 'purchased')}
+              >
+                <option value="added">Date added</option>
+                <option value="purchased">Purchase date</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>{dateBasis === 'added' ? 'Date added' : 'Purchase date'}</span>
+              <select value={period} onChange={(e) => setPeriod(e.target.value as AddedPeriod)}>
+                <option value="any">Any time</option>
+                <option value="7">Last 7 days</option>
+                <option value="30">Last 30 days</option>
+                <option value="custom">Custom date range</option>
+              </select>
+            </label>
+            {period === 'custom' && (
+              <>
+                <label className="field">
+                  <span>{dateBasis === 'added' ? 'Added from' : 'Purchased from'}</span>
+                  <input
+                    type="date"
+                    value={from}
+                    max={to || undefined}
+                    aria-describedby="stock-date-help"
+                    aria-invalid={invalidRange || undefined}
+                    onChange={(e) => setFrom(e.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span>{dateBasis === 'added' ? 'Added to' : 'Purchased to'}</span>
+                  <input
+                    type="date"
+                    value={to}
+                    min={from || undefined}
+                    aria-describedby="stock-date-help"
+                    aria-invalid={invalidRange || undefined}
+                    onChange={(e) => setTo(e.target.value)}
+                  />
+                </label>
+                <p className="stock-date-help" id="stock-date-help">
+                  {invalidRange
+                    ? 'Choose an end date on or after the start date.'
+                    : 'UK dates include both ends. Leave either end blank for an open range.'}
+                </p>
+              </>
+            )}
+          </div>
+          <div className="stock-filter-footer">
+            <button
+              type="button"
+              className="text-link"
+              disabled={!filtersActive && !sortChanged}
+              onClick={() => {
+                reset();
+                setSort('added-newest');
+              }}
+            >
+              Reset all
+            </button>
+            <button type="button" className="primary" onClick={closeFilters}>
+              Done
+            </button>
+          </div>
+        </section>
         <div className="stock-filter-line">
           <div className="segment" role="group" aria-label="Stock filters">
             {[
@@ -142,7 +322,7 @@ export default function Stock({
               aria-label="Grid view"
               aria-pressed={view === 'grid'}
               className={view === 'grid' ? 'active' : ''}
-              onClick={() => setView('grid')}
+              onClick={() => chooseView('grid')}
             >
               <Grid2X2 size={19} />
             </button>
@@ -150,115 +330,11 @@ export default function Stock({
               aria-label="List view"
               aria-pressed={view === 'list'}
               className={view === 'list' ? 'active' : ''}
-              onClick={() => setView('list')}
+              onClick={() => chooseView('list')}
             >
               <List size={19} />
             </button>
           </div>
-        </div>
-        <div className="stock-filter-controls">
-          <label className="field stock-sort">
-            <span>Sort stock</span>
-            <select value={sort} onChange={(e) => setSort(e.target.value as StockSort)}>
-              <option value="added-newest">Recently added first</option>
-              <option value="added-oldest">Oldest added first</option>
-              <option value="purchased-newest">Recently purchased first</option>
-              <option value="purchased-oldest">Oldest purchased first</option>
-            </select>
-          </label>
-          <details className="advanced-filters">
-            <summary>
-              <SlidersHorizontal size={17} aria-hidden="true" /> More filters
-              {advancedCount > 0 && ` · ${advancedCount} active`}
-              <ChevronDown size={15} aria-hidden="true" />
-            </summary>
-            <div className="form-grid">
-              <label className="field">
-                <span>Item status</span>
-                <select
-                  aria-label="Filter status"
-                  value={status}
-                  onChange={(e) => {
-                    setStatus(e.target.value);
-                    setFilter('all');
-                  }}
-                >
-                  <option value="all">All statuses</option>
-                  {statuses.map((s) => (
-                    <option key={s} value={s}>
-                      {labelStatus(s)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Purchase / bundle</span>
-                <select
-                  aria-label="Filter purchase lot"
-                  value={lot}
-                  onChange={(e) => setLot(e.target.value)}
-                >
-                  <option value="">All purchases</option>
-                  {data.lots.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Date field</span>
-                <select
-                  aria-label="Filter by date field"
-                  value={dateBasis}
-                  onChange={(event) => setDateBasis(event.target.value as 'added' | 'purchased')}
-                >
-                  <option value="added">Date added</option>
-                  <option value="purchased">Purchase date</option>
-                </select>
-              </label>
-              <label className="field stock-added-period">
-                <span>{dateBasis === 'added' ? 'Date added' : 'Purchase date'}</span>
-                <select value={period} onChange={(e) => setPeriod(e.target.value as AddedPeriod)}>
-                  <option value="any">Any time</option>
-                  <option value="7">Last 7 days</option>
-                  <option value="30">Last 30 days</option>
-                  <option value="custom">Custom date range</option>
-                </select>
-              </label>
-              {period === 'custom' && (
-                <>
-                  <label className="field">
-                    <span>{dateBasis === 'added' ? 'Added from' : 'Purchased from'}</span>
-                    <input
-                      type="date"
-                      value={from}
-                      max={to || undefined}
-                      aria-describedby="added-date-help"
-                      aria-invalid={invalidRange || undefined}
-                      onChange={(e) => setFrom(e.target.value)}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>{dateBasis === 'added' ? 'Added to' : 'Purchased to'}</span>
-                    <input
-                      type="date"
-                      value={to}
-                      min={from || undefined}
-                      aria-describedby="added-date-help"
-                      aria-invalid={invalidRange || undefined}
-                      onChange={(e) => setTo(e.target.value)}
-                    />
-                  </label>
-                </>
-              )}
-              <p className="stock-date-help" id="added-date-help">
-                {invalidRange
-                  ? 'Choose an end date on or after the start date.'
-                  : 'Dates use UK time. Ranges include both dates; leave either end blank for an open range.'}
-              </p>
-            </div>
-          </details>
         </div>
       </div>
       <div className="stock-results">
@@ -286,9 +362,11 @@ export default function Stock({
                 ? 'Add one piece or a whole bundle to start.'
                 : 'Try All or change your search and filters.'}
             </p>
-            <button className="primary" onClick={!data.items.length ? add : () => reset('all')}>
-              {!data.items.length ? 'Add Stock' : 'Show all stock'}
-            </button>
+            {data.items.length > 0 && (
+              <button className="primary" onClick={() => reset('all')}>
+                Show all stock
+              </button>
+            )}
           </div>
         </section>
       ) : (
@@ -307,13 +385,9 @@ export default function Stock({
               );
             return (
               <article className="item-card" key={i.id}>
-                <button
-                  className="photo-button"
-                  aria-label={`Edit ${name}`}
-                  onClick={() => edit(i)}
-                >
+                <div className="stock-item-media">
                   <ItemPhoto item={{ ...i, title: name }} demo={demo} variant="stock" />
-                </button>
+                </div>
                 <div className="item-details">
                   <div className="stock-item-info">
                     <button className="item-title" onClick={() => edit(i)}>
@@ -350,20 +424,13 @@ export default function Stock({
                       </div>
                     )}
                   </div>
-                  <div className="item-actions">
-                    {!['sold', 'archived'].includes(i.status) ? (
-                      <button className="primary mark-sold" onClick={() => sell(i)}>
+                  {!['sold', 'archived'].includes(i.status) && (
+                    <div className="item-actions">
+                      <button className="text-link mark-sold" onClick={() => sell(i)}>
                         Mark Sold
                       </button>
-                    ) : (
-                      <button className="secondary" onClick={() => edit(i)}>
-                        View details
-                      </button>
-                    )}
-                    <button className="text-link" onClick={() => edit(i)}>
-                      {!['sold', 'archived'].includes(i.status) ? 'Edit item' : 'Sale history'}
-                    </button>
-                  </div>
+                    </div>
+                  )}
                 </div>
               </article>
             );

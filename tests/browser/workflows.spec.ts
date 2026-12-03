@@ -222,7 +222,7 @@ for (const appearance of ['light', 'dark'] as const) {
     await dialog.getByRole('button', { name: 'Save changes' }).click();
     await nav.getByRole('button', { name: 'Stock', exact: true }).click();
     await expect(page.getByRole('img', { name: 'Vintage denim jacket' })).toBeVisible();
-    await page.getByRole('textbox', { name: 'Search stock' }).fill('Vintage denim');
+    await page.getByRole('searchbox', { name: 'Search stock' }).fill('Vintage denim');
     await expect(page.locator('.item-card')).toHaveCount(1);
     await page.getByRole('button', { name: 'List view', exact: true }).click();
     await expect(page.locator('.inventory-list')).toBeVisible();
