@@ -188,7 +188,8 @@ for (const appearance of ['light', 'dark'] as const) {
       path: `test-results/${info.project.name}-${appearance}-home.png`,
       fullPage: true,
     });
-    await more(page, info, 'Settings');
+    await more(page, info, 'Workspace settings');
+    await page.locator('summary').filter({ hasText: 'Your local demo' }).click();
     await page.getByRole('button', { name: 'Start with empty demo' }).click();
     await nav.getByRole('button', { name: 'Home', exact: true }).click();
     if (info.project.name !== 'desktop')
@@ -299,7 +300,7 @@ for (const appearance of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Add expense', exact: true }).first().click();
     await dialog.getByLabel('Expense description').fill('Studio supplies');
     await dialog.getByLabel('Amount paid').fill('5.25');
-    await dialog.getByRole('button', { name: 'Save record' }).click();
+    await dialog.getByRole('button', { name: 'Save expense' }).click();
     await expect(page.getByText('Studio supplies')).toBeVisible();
     await more(page, info, 'Reports');
     await access(page);
@@ -413,7 +414,8 @@ test('single item can be saved without a name and includes optional acquisition 
 }, info) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore the local demo' }).click();
-  await more(page, info, 'Settings');
+  await more(page, info, 'Workspace settings');
+  await page.locator('summary').filter({ hasText: 'Your local demo' }).click();
   await page.getByRole('button', { name: 'Start with empty demo' }).click();
   const nav = navigation(page, info);
   await nav.getByRole('button', { name: 'Home', exact: true }).click();

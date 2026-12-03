@@ -148,9 +148,24 @@ test.describe('local sample experience', () => {
   test('bottom sheet validates a purchase and updates the in-memory stock and cash', async ({
     page,
   }) => {
-    await page.goto(route);
+    let releaseScripts = () => {};
+    const scripts = new Promise<void>((resolve) => {
+      releaseScripts = resolve;
+    });
+    await page.route(/\/_next\/static\/.*\.js(\?|$)/, async (request) => {
+      await scripts;
+      await request.continue();
+    });
     const add = nav(page).getByRole('button', { name: 'Add', exact: true });
+    try {
+      await page.goto(route, { waitUntil: 'commit' });
+      await expect(add).toBeDisabled();
+    } finally {
+      releaseScripts();
+    }
+    await expect(add).toBeEnabled();
     await add.focus();
+    await expect(add).toBeFocused();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Add stock', exact: true });
     await expect(dialog.getByRole('button', { name: 'Close dialog' })).toBeFocused();

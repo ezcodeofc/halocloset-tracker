@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { exampleSnapshot } from '../../src/app/design-preview/fixtures';
 import { DEMO_KEY, demoCommand, emptyDemo } from '../../src/lib/demo';
@@ -61,6 +62,84 @@ const sales = (page: Page) =>
   page.getByRole('region', { name: 'Sales and profit', exact: true }).getByRole('definition');
 const spending = (page: Page) =>
   page.getByRole('region', { name: 'Spending', exact: true }).getByRole('definition');
+
+test('a £20 general expense reconciles across Expenses, Home, Reports and the dated export', async ({
+  page,
+}, info) => {
+  await openDemo(page, example());
+  const nav = navigation(page, info);
+  const main = page.getByRole('main');
+  const more = main.getByRole('button', { name: 'More', exact: true });
+  const expenses = main.getByRole('button', { name: /^Expenses/ });
+  const allExpenses = page.getByRole('region', { name: 'Recorded business expenses' });
+  const summary = page.getByRole('region', { name: 'Report summary' });
+  const cash = page.getByRole('region', { name: 'Stock and cash' });
+  const assertHome = async (overall: string, outlay: string, cashPosition: string) => {
+    await expect(profit(page)).toContainText(overall);
+    await expect(sales(page)).toHaveText(['£1,600.00', '£885.00']);
+    await expect(spending(page)).toHaveText(['£825.00', outlay]);
+    await breakdown(page).click();
+    await expect(cash).toContainText(cashPosition);
+  };
+  await assertHome('£850.00', '£920.00', '−£255.00');
+  await nav.getByRole('button', { name: 'More', exact: true }).click();
+  await main.getByRole('button', { name: /^Tax-year reports/ }).click();
+  await expect(page.getByLabel('Report period')).toHaveValue('tax:2026');
+  await expect(summary).toContainText('£35.00');
+  await more.click();
+  await expenses.click();
+  await expect(allExpenses).toContainText('£35.00');
+  const add = main.getByRole('button', { name: 'Add expense', exact: true });
+  await add.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Record a business expense' });
+  await expect(dialog.getByRole('button', { name: 'Close dialog' })).toBeFocused();
+  await expect(dialog.getByLabel('Date paid')).toHaveValue('2026-12-03');
+  const amount = dialog.getByLabel('Amount paid');
+  await expect(amount).toHaveAttribute('inputmode', 'decimal');
+  await dialog.getByLabel('Expense description').fill('Sample label supplies');
+  await dialog.getByLabel('Date paid').fill('2026-12-01');
+  await amount.fill('invalid');
+  const save = dialog.getByRole('button', { name: 'Save expense' });
+  await save.click();
+  await expect(amount).toBeFocused();
+  await expect(dialog).toBeVisible();
+  await amount.fill('20.00');
+  await dialog.locator('summary').filter({ hasText: 'Notes' }).click();
+  await dialog.getByRole('textbox', { name: 'Notes' }).fill('Synthetic receipt reference');
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await expect(add).toBeFocused();
+  await expect(page.getByRole('status')).toContainText('Saved');
+  await expect(allExpenses).toContainText('£55.00');
+  const latest = page
+    .getByRole('region', { name: 'Expense history' })
+    .getByRole('listitem')
+    .first();
+  await expect(latest).toContainText('Sample label supplies');
+  await expect(latest).toContainText('£20.00');
+  await expect(latest).toContainText('1 Dec 2026');
+  await expect(latest).toContainText('Synthetic receipt reference');
+  await main.getByRole('button', { name: 'Dates & exports' }).click();
+  await expect(summary).toContainText('£55.00');
+  await expect(summary).toContainText('£885.00');
+  await expect(summary).toContainText('£825.00');
+  await expect(
+    main.locator('.reconcile-row').filter({ hasText: 'Net cash movement' }),
+  ).toContainText('-£275.00');
+  await page.getByLabel('Report start').fill('2026-12-01');
+  await page.getByLabel('Report end').fill('2026-12-01');
+  const pending = page.waitForEvent('download');
+  await main.getByRole('button', { name: /^Expenses General expenses/ }).click();
+  const file = await pending;
+  const rows = (await readFile((await file.path())!, 'utf8')).trim().split(/\r?\n/);
+  expect(rows).toHaveLength(2);
+  expect(rows[1]).toContain('2026-12-01');
+  expect(rows[1]).toContain('Sample label supplies');
+  expect(rows[1]).toContain('20.00');
+  await nav.getByRole('button', { name: 'Home', exact: true }).click();
+  await assertHome('£830.00', '£940.00', '−£275.00');
+});
 
 test('actual Home reconciles the approved example before and after the recorded payout', async ({
   page,
@@ -155,7 +234,7 @@ test('empty, stock, corrected price, sale, expense and Edit sale refresh Home', 
   await page.getByRole('button', { name: 'Add expense', exact: true }).click();
   await dialog.getByLabel('Expense description').fill('Synthetic supplies');
   await dialog.getByLabel('Amount paid', { exact: true }).fill('35.00');
-  await dialog.getByRole('button', { name: 'Save record', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save expense', exact: true }).click();
   await expect(dialog).toBeHidden();
   await nav.getByRole('button', { name: 'Home', exact: true }).click();
   await expect(profit(page)).toContainText('−£5.00');

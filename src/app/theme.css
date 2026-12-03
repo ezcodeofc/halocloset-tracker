@@ -82,45 +82,6 @@ textarea:focus {
   color: var(--ink);
 }
 
-.appearance-panel .eyebrow {
-  display: block;
-  margin-bottom: 12px;
-}
-
-.theme-options {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 20px;
-}
-
-.theme-options button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 84px;
-  padding: 14px 8px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface-soft);
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.theme-options button:hover {
-  background: var(--hover);
-}
-
-.theme-options button[aria-pressed='true'] {
-  background: var(--soft-blue);
-  border-color: var(--blue);
-  color: var(--blue);
-  box-shadow: inset 0 0 0 1px var(--blue);
-  font-weight: 600;
-}
-
 /* The dialog fills the visible viewport; its panel is centred inside safe-area gutters.
    A separate scroll area keeps the header and close target in view at every form length. */
 .modal {

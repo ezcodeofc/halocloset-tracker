@@ -225,6 +225,7 @@ export default function DesignPreview() {
   const [view, setView] = useState<View>('home');
   const [financeParent, setFinanceParent] = useState<'home' | 'more'>('home');
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [interactive, setInteractive] = useState(false);
   const [scenario, setScenario] = useState<Scenario>('awaiting');
   const [loading, setLoading] = useState(false);
   const [added, setAdded] = useState<Purchase[]>([]);
@@ -239,6 +240,8 @@ export default function DesignPreview() {
     lots: [...available.lots, ...added.map(({ lot }) => lot)],
     items: [...added.map(({ item }) => item), ...available.items],
   };
+
+  useEffect(() => setInteractive(true), []);
 
   useEffect(() => {
     if (previousView.current === view) return;
@@ -491,7 +494,7 @@ export default function DesignPreview() {
                 className={value === 'add' ? styles.addNav : undefined}
                 aria-current={active ? 'true' : undefined}
                 aria-haspopup={value === 'add' ? 'dialog' : undefined}
-                disabled={value === 'add' && !data}
+                disabled={value === 'add' && (!data || !interactive)}
                 onClick={() => {
                   if (value === 'add') setSheet({ kind: 'add' });
                   else {

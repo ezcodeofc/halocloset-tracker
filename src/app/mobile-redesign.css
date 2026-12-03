@@ -431,14 +431,6 @@ textarea,
   color: var(--blue);
   flex-shrink: 0;
 }
-.more-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-.more-grid .choice-card {
-  margin: 0;
-}
 .sale-picker .search {
   margin-bottom: 16px;
 }
@@ -1112,10 +1104,6 @@ textarea,
   .toast {
     bottom: calc(95px + env(safe-area-inset-bottom));
     font-size: 13px;
-  }
-  .more-grid {
-    grid-template-columns: 1fr;
-    gap: 13px;
   }
   .choice-card {
     padding: 17px 15px;

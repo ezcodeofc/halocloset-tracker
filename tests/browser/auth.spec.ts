@@ -123,13 +123,19 @@ async function login(page: Page) {
   await page.getByLabel('Password', { exact: true }).fill('fixture password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
-async function settings(page: Page, info: TestInfo) {
+async function more(page: Page, info: TestInfo) {
   const nav = page.getByRole('navigation', {
     name: info.project.name === 'desktop' ? 'Main navigation' : 'Mobile navigation',
     exact: true,
   });
   await nav.getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('button', { name: /^Settings/ }).click();
+}
+async function settings(page: Page, info: TestInfo, destination = 'Workspace settings') {
+  await more(page, info);
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: new RegExp('^' + destination) })
+    .click();
 }
 for (const theme of ['light', 'dark'])
   test(`auth methods, accessible controls and mobile layout (${theme})`, async ({ page }, info) => {
@@ -145,7 +151,7 @@ for (const theme of ['light', 'dark'])
     );
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled();
     await expect(page.getByText('New here?', { exact: false })).toContainText(
-      'Use a verified email link, then set a password in Settings.',
+      'Use a verified email link, then set a password in Account & security.',
     );
     await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute(
       'autocomplete',
@@ -174,17 +180,15 @@ test('password login, persisted cookie session, account change and logout', asyn
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
-  await settings(page, info);
+  await settings(page, info, 'Account & security');
   await page.getByRole('button', { name: 'Set or change password' }).click();
   await page.getByLabel('New password', { exact: true }).fill('another fixture password');
   await page.getByLabel('Confirm new password').fill('another fixture password');
   await page.getByRole('button', { name: 'Save password' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Password saved' })).toBeVisible();
   expect(calls.filter((c) => c.path.endsWith('/user') && c.body.password)).toHaveLength(1);
-  await page
-    .locator('.settings-grid')
-    .getByRole('button', { name: 'Sign out', exact: true })
-    .click();
+  await more(page, info);
+  await page.getByRole('main').getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await expect(page.getByText('Existing HaloCloset', { exact: true })).toHaveCount(0);
   await page.reload();
@@ -195,7 +199,7 @@ test('secure password change requests and submits a reauthentication code', asyn
 }, info) => {
   const calls = await fixture(page, { secureChange: true });
   await login(page);
-  await settings(page, info);
+  await settings(page, info, 'Account & security');
   await page.getByRole('button', { name: 'Set or change password' }).click();
   await page.getByLabel('New password', { exact: true }).fill('another fixture password');
   await page.getByLabel('Confirm new password').fill('another fixture password');
@@ -217,8 +221,12 @@ test('new user creates her own workspace; existing user accepts invitation into 
   await page.getByRole('button', { name: 'Create workspace', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   await settings(page, info);
+  await expect(page.getByRole('button', { name: 'Invite member' })).toBeVisible();
   await page.getByRole('button', { name: 'Accept invitation' }).click();
   await expect(page.getByLabel('Switch workspace')).toHaveValue(invitedWorkspace);
+  await settings(page, info);
+  await expect(page.getByLabel('Active workspace')).toHaveValue(invitedWorkspace);
+  await expect(page.getByRole('button', { name: 'Invite member' })).toHaveCount(0);
   expect(calls.some((c) => c.body.p_invitation === invitationId)).toBe(true);
   expect(calls.filter((c) => c.path.includes('/rpc/')).map((c) => c.path)).toEqual([
     '/rest/v1/rpc/create_workspace',
@@ -258,7 +266,6 @@ test('workspace switch reloads the selected workspace in both directions', async
 test('Home hides previous balances while switching and after a failed load', async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== 'desktop', 'Workspace switching uses the desktop sidebar.');
   await fixture(page);
   let hold = false;
   let fail = false;
@@ -296,9 +303,10 @@ test('Home hides previous balances while switching and after a failed load', asy
   await settings(page, info);
   await page.getByRole('button', { name: 'Accept invitation' }).click();
   await expect(profit).toContainText('−£22.00');
+  await settings(page, info);
   hold = true;
   fail = true;
-  await page.getByLabel('Switch workspace').selectOption(workspaceId);
+  await page.getByLabel('Active workspace').selectOption(workspaceId);
   await expect(page.getByRole('heading', { name: 'Switching workspace' })).toBeVisible();
   await expect(profit).toHaveCount(0);
   await expect(page.getByText('−£22.00', { exact: true })).toHaveCount(0);
@@ -322,11 +330,8 @@ test('signing out clears private account state in another open tab', async ({
   const other = await context.newPage();
   await other.goto('/');
   await expect(other.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
-  await settings(page, info);
-  await page
-    .locator('.settings-grid')
-    .getByRole('button', { name: 'Sign out', exact: true })
-    .click();
+  await more(page, info);
+  await page.getByRole('main').getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(other.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await expect(other.getByLabel('Switch workspace')).toHaveCount(0);
   await other.close();

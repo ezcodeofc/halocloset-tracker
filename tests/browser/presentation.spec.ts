@@ -10,9 +10,12 @@ function nav(page: Page, info: TestInfo) {
   });
 }
 
-async function settings(page: Page, info: TestInfo) {
+async function settings(page: Page, info: TestInfo, destination = 'Appearance') {
   await nav(page, info).getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('button', { name: /^Settings/ }).click();
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: new RegExp('^' + destination) })
+    .click();
 }
 
 async function accessible(page: Page) {
@@ -106,7 +109,8 @@ test('dark presentation covers all screens, details, empty states and shared for
     path: `test-results/${info.project.name}-dark-reports.png`,
     fullPage: true,
   });
-  await settings(page, info);
+  await settings(page, info, 'Workspace settings');
+  await page.locator('summary').filter({ hasText: 'Your local demo' }).click();
   await page.getByRole('button', { name: 'Start with empty demo' }).click();
   await nav(page, info).getByRole('button', { name: 'Home', exact: true }).click();
   await accessible(page);
@@ -121,10 +125,91 @@ test('dark presentation covers all screens, details, empty states and shared for
   await accessible(page);
   await page.getByRole('dialog').getByLabel('Expense description').fill('Presentation check');
   await page.getByRole('dialog').getByLabel('Amount paid').fill('5.00');
-  await page.getByRole('button', { name: 'Save record', exact: true }).click();
+  await page.getByRole('button', { name: 'Save expense', exact: true }).click();
   await expect(page.getByRole('status')).toBeVisible();
   await accessible(page);
 });
+
+for (const theme of ['light', 'dark']) {
+  test(`secondary screens fit six widths with accessible controls (${theme})`, async ({
+    page,
+  }, info) => {
+    test.skip(
+      !['desktop', 'webkit-mobile'].includes(info.project.name),
+      'Run each width in Edge and WebKit.',
+    );
+    test.setTimeout(60_000);
+    await page.addInitScript(({ key, theme }) => localStorage.setItem(key, theme), {
+      key: THEME_KEY,
+      theme,
+    });
+    await page.goto('/');
+    const snapshot = demoCommand(emptyDemo(), 'expense', {
+      title: 'Long synthetic general business expense description for a narrow screen',
+      amount_pence: 100_000_000,
+      spent_on: '2026-11-28',
+      notes: 'Reference'.repeat(30),
+    });
+    await page.evaluate(
+      ({ key, snapshot }) => localStorage.setItem(key, JSON.stringify(snapshot)),
+      { key: DEMO_KEY, snapshot },
+    );
+    await page.getByRole('button', { name: 'Explore the local demo' }).click();
+    const main = page.getByRole('main');
+    for (const width of [320, 375, 390, 430, 768, 1440]) {
+      await page.setViewportSize({ width, height: 760 });
+      const menu = page.getByRole('navigation', {
+        name: width <= 760 ? 'Mobile navigation' : 'Main navigation',
+        exact: true,
+      });
+      await menu.getByRole('button', { name: 'Home', exact: true }).click();
+      await menu.getByRole('button', { name: 'More', exact: true }).click();
+      await expect(main.getByRole('heading', { name: 'More', exact: true })).toBeFocused();
+      for (const [button, heading] of [
+        [/^Appearance/, 'Appearance'],
+        [/^Account & security/, 'Account & security'],
+        [/^Workspace settings/, 'Workspace settings'],
+        [/^Expenses/, 'Expenses'],
+      ] as const) {
+        const row = main.getByRole('button', { name: button });
+        expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await row.click();
+        await expect(
+          main.getByRole('heading', { name: heading, exact: true, level: 1 }),
+        ).toBeFocused();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
+        );
+        if (width === 320 || width === 1440) await accessible(page);
+        if (heading === 'Expenses') {
+          await expect(main.getByText('£1,000,000.00', { exact: true })).toHaveCount(2);
+          const add = main.getByRole('button', { name: 'Add expense', exact: true });
+          await add.click();
+          const dialog = page.getByRole('dialog');
+          await expect(dialog.getByRole('button', { name: 'Close dialog' })).toBeFocused();
+          await page.keyboard.press('Shift+Tab');
+          await expect(dialog.getByRole('button', { name: 'Save expense' })).toBeFocused();
+          await dialog.locator('summary').filter({ hasText: 'Notes' }).click();
+          await dialog.getByRole('textbox', { name: 'Notes' }).fill('Synthetic notes');
+          expect(
+            await dialog.locator('.modal-panel').evaluate((panel) => panel.scrollWidth),
+          ).toBeLessThanOrEqual(width);
+          if (width === 320 || width === 1440) await accessible(page);
+          await page.keyboard.press('Escape');
+          await expect(add).toBeFocused();
+        }
+        await main.getByRole('button', { name: 'More', exact: true }).click();
+      }
+      if (width === 320 || width === 1440) await accessible(page);
+      if (width <= 760) {
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        const exit = await main.getByRole('button', { name: 'Exit demo' }).boundingBox();
+        const dock = await menu.boundingBox();
+        expect(exit!.y + exit!.height).toBeLessThanOrEqual(dock!.y + 1);
+      }
+    }
+  });
+}
 
 async function balancedPanel(page: Page, safeTop = 16, safeBottom = 16) {
   const panel = page.locator('.modal-panel');

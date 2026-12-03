@@ -125,7 +125,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
       </button>
       <p className="form-note">
         Sign in with your email and password. New here? Use a verified email link, then set a
-        password in Settings. Use the email your workspace invitation was sent to.
+        password in Account &amp; security. Use the email your workspace invitation was sent to.
       </p>
       {error && (
         <p className="error" role="alert">
@@ -141,7 +141,13 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   );
 }
 
-export function PasswordSettings({ email }: { email: string }) {
+export function PasswordSettings({
+  email,
+  showEmail = true,
+}: {
+  email: string;
+  showEmail?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [verification, setVerification] = useState(false);
@@ -193,7 +199,7 @@ export function PasswordSettings({ email }: { email: string }) {
   return (
     <section className="panel password-panel">
       <h2>Account security</h2>
-      <p className="muted">{email}</p>
+      {showEmail && <p className="muted">{email}</p>}
       {!open ? (
         <button
           className="secondary"

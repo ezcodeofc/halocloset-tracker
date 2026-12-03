@@ -441,10 +441,12 @@ export default function RecordForm({
             ? 'stock-dialog'
             : saleDialog
               ? `sales-dialog${form.kind === 'sale' ? ' sales-editor-dialog' : ''}`
-              : undefined
+              : form.kind === 'expense'
+                ? 'expense-dialog'
+                : undefined
       }
-      dismissible={!(stockDialog || saleDialog) || !busy}
-      minimalHeader={saleDialog}
+      dismissible={!(stockDialog || saleDialog || form.kind === 'expense') || !busy}
+      minimalHeader={saleDialog || form.kind === 'expense'}
     >
       <form
         onSubmit={submit}
@@ -454,7 +456,7 @@ export default function RecordForm({
           if (details) details.open = true;
         }}
       >
-        {demo && !stockEditor && !saleDialog && (
+        {demo && !stockEditor && !saleDialog && form.kind !== 'expense' && (
           <p className="form-note">Demo workspace · saved only in this browser.</p>
         )}
         {(form.kind === 'single' || form.kind === 'bundle' || form.kind === 'edit') && (
@@ -786,8 +788,13 @@ export default function RecordForm({
         )}
         {form.kind === 'expense' && (
           <>
+            <p className="expense-form-intro">
+              Record general business spending here. Add stock purchases and direct selling costs to
+              their original records so each cost is counted once.
+            </p>
             <Field name="title" label="Expense description" required />
             <div className="form-grid">
+              <MoneyField name="amount_pence" label="Amount paid" required />
               <Field
                 name="spent_on"
                 label="Date paid"
@@ -795,16 +802,19 @@ export default function RecordForm({
                 defaultValue={today()}
                 required
               />
-              <MoneyField name="amount_pence" label="Amount paid" required />
             </div>
-            <label className="field">
-              <span>Notes</span>
-              <textarea name="notes" maxLength={4000} />
-            </label>
-            <p className="form-note">
-              General business expenses only. Item purchases and direct selling costs are recorded
-              in their own workflows to avoid double counting.
-            </p>
+            <details className="expense-form-notes">
+              <summary>
+                Notes{' '}
+                <span>
+                  Optional <ChevronDown size={15} aria-hidden="true" />
+                </span>
+              </summary>
+              <label className="field">
+                <span>Notes</span>
+                <textarea name="notes" maxLength={4000} />
+              </label>
+            </details>
           </>
         )}
         {form.kind === 'salePrice' && (
@@ -1064,7 +1074,9 @@ export default function RecordForm({
                               ? 'Save Bundle'
                               : form.kind === 'edit' || form.kind === 'salePrice'
                                 ? 'Save changes'
-                                : 'Save record'}
+                                : form.kind === 'expense'
+                                  ? 'Save expense'
+                                  : 'Save record'}
             {!busy && <Check size={16} />}
           </button>
         </footer>

@@ -43,8 +43,14 @@ import { AddChoice, SaleChoice, itemName } from './simple-ui';
 import Sales, { SaleDetails, awaitingPayout, type SalesView } from './sales';
 import { ThemeControl } from './theme';
 import { PasswordSettings, SignIn } from './auth';
-type Tab =
-  'overview' | 'inventory' | 'bundles' | 'sales' | 'reports' | 'settings' | 'more' | 'expenses';
+import {
+  AccountSettings,
+  Expenses,
+  More,
+  WorkspaceSettings,
+  type MoreDestination,
+} from './secondary';
+type Tab = 'overview' | 'inventory' | 'sales' | 'more' | MoreDestination;
 const nav = [
   { id: 'overview', label: 'Home', icon: LayoutDashboard },
   { id: 'inventory', label: 'Stock', icon: Shirt },
@@ -55,11 +61,13 @@ const pageTitles: Record<Tab, string> = {
   overview: 'Overview',
   inventory: 'Stock',
   sales: 'Sales',
-  more: 'A little more',
+  more: 'More',
   bundles: 'Purchases & bundles',
   reports: 'Reports',
   expenses: 'Expenses',
   settings: 'Workspace settings',
+  appearance: 'Appearance',
+  account: 'Account & security',
 };
 function Wordmark() {
   return (
@@ -180,7 +188,7 @@ export default function Tracker() {
     [saleId, setSaleId] = useState<string | null>(null),
     [year, setYear] = useState(Number(today().slice(0, 4))),
     [reportPeriod, setReportPeriod] = useState('year'),
-    [reportEntry, setReportEntry] = useState<'dates' | 'chart' | null>(null),
+    [reportEntry, setReportEntry] = useState<'dates' | 'chart' | 'exports' | null>(null),
     [start, setStart] = useState(`${today().slice(0, 4)}-01-01`),
     [end, setEnd] = useState(today().slice(0, 4) + '-12-31'),
     [invitations, setInvitations] = useState<{ id: string; workspace_id: string }[]>([]),
@@ -196,11 +204,18 @@ export default function Tracker() {
   );
   const [passwordDestination, setPasswordDestination] = useState(false);
   const workspaceId = data?.workspace.id;
+  const moreDestination =
+    tab !== 'overview' && tab !== 'inventory' && tab !== 'sales' && tab !== 'more';
+  const secondaryScreen =
+    tab === 'more' || (moreDestination && tab !== 'reports' && tab !== 'bundles');
+  const heading = useRef<HTMLHeadingElement>(null);
   const sale = data?.sales.find((record) => record.id === saleId);
   useEffect(() => {
-    if (mode === 'app' && (tab === 'overview' || tab === 'sales') && workspaceId)
+    if (mode !== 'app' || !workspaceId) return;
+    if (tab === 'overview' || tab === 'sales' || tab === 'more' || moreDestination)
       window.scrollTo(0, 0);
-  }, [mode, tab, workspaceId]);
+    if (tab === 'more' || moreDestination) heading.current?.focus({ preventScroll: true });
+  }, [mode, tab, workspaceId, moreDestination]);
   const clearSession = useCallback(() => {
     sessionVersion.current++;
     activeUser.current = null;
@@ -898,7 +913,7 @@ export default function Tracker() {
   }
   return (
     <div
-      className={`app-shell${tab === 'overview' ? ' overview-screen' : ''}${tab === 'inventory' || tab === 'bundles' ? ' inventory-screen' : ''}${tab === 'sales' ? ' sales-screen' : ''}`}
+      className={`app-shell${tab === 'overview' ? ' overview-screen' : ''}${tab === 'inventory' || tab === 'bundles' ? ' inventory-screen' : ''}${tab === 'sales' ? ' sales-screen' : ''}${secondaryScreen ? ' secondary-screen' : ''}${tab === 'more' ? ' more-screen' : ''}`}
     >
       <aside className="sidebar">
         <Wordmark />
@@ -927,12 +942,7 @@ export default function Tracker() {
             <button
               key={n.id}
               onClick={() => go(n.id)}
-              className={
-                tab === n.id ||
-                (n.id === 'more' && ['bundles', 'reports', 'expenses', 'settings'].includes(tab))
-                  ? 'active'
-                  : ''
-              }
+              className={tab === n.id || (n.id === 'more' && moreDestination) ? 'active' : ''}
               aria-current={tab === n.id ? 'page' : undefined}
             >
               <n.icon size={19} strokeWidth={1.6} />
@@ -995,7 +1005,7 @@ export default function Tracker() {
           </div>
         )}
         <main className="content" id="main-content">
-          {['bundles', 'reports', 'expenses', 'settings'].includes(tab) && (
+          {moreDestination && (
             <button className="text-link back-link" onClick={() => go('more')}>
               <ArrowLeft size={18} />
               More
@@ -1005,8 +1015,12 @@ export default function Tracker() {
             className={`page-heading simple-heading${tab === 'inventory' ? ' stock-heading' : tab === 'sales' ? ' sales-heading' : ''}`}
           >
             <div>
-              {tab !== 'sales' && <div className="eyebrow">HALOCLOSET TRACKER</div>}
-              <h1>{pageTitles[tab]}</h1>
+              {tab !== 'sales' && !secondaryScreen && (
+                <div className="eyebrow">HALOCLOSET TRACKER</div>
+              )}
+              <h1 ref={heading} tabIndex={tab === 'more' || moreDestination ? -1 : undefined}>
+                {pageTitles[tab]}
+              </h1>
               {tab === 'overview' && <p>Your business at a glance.</p>}
             </div>
             {tab === 'inventory' && (
@@ -1034,7 +1048,13 @@ export default function Tracker() {
               </button>
             )}
             {['expenses', 'reports'].includes(tab) && (
-              <button className="primary" onClick={() => openForm({ kind: 'expense' })}>
+              <button
+                className="primary"
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  openForm({ kind: 'expense' });
+                }}
+              >
                 <Plus size={19} />
                 Add expense
               </button>
@@ -1294,7 +1314,10 @@ export default function Tracker() {
                   icon={<ArrowUpRight size={19} />}
                 />
               </section>
-              <details className="detail-section" open={reportEntry === 'dates' ? true : undefined}>
+              <details
+                className="detail-section"
+                open={reportEntry === 'dates' || reportEntry === 'exports' ? true : undefined}
+              >
                 <summary>Date range & UK tax year</summary>
                 <div>
                   {' '}
@@ -1378,7 +1401,10 @@ export default function Tracker() {
                   <Chart data={data} year={year} />
                 </div>
               </details>
-              <details className="detail-section">
+              <details
+                className="detail-section"
+                open={reportEntry === 'exports' ? true : undefined}
+              >
                 <summary>Financial detail & CSV exports</summary>
                 <div>
                   <section className="panel">
@@ -1548,177 +1574,42 @@ export default function Tracker() {
               </p>
             </>
           )}
+
           {tab === 'more' && (
-            <div className="more-grid">
-              {[
-                {
-                  label: 'Purchases & Bundles',
-                  description: 'Your hauls, items and cost splits',
-                  icon: Package,
-                  tab: 'bundles',
-                },
-                {
-                  label: 'Expenses',
-                  description: 'Postage supplies and business spending',
-                  icon: Wallet,
-                  tab: 'expenses',
-                },
-                {
-                  label: 'Reports',
-                  description: 'Charts, date ranges and CSV exports',
-                  icon: ChartNoAxesCombined,
-                  tab: 'reports',
-                },
-                {
-                  label: 'Settings',
-                  description: 'Your workspace, people and preferences',
-                  icon: Settings,
-                  tab: 'settings',
-                },
-              ].map((link) => (
-                <button className="choice-card" key={link.tab} onClick={() => go(link.tab as Tab)}>
-                  <span className="choice-icon">
-                    <link.icon size={25} />
-                  </span>
-                  <span>
-                    <strong>{link.label}</strong>
-                    <small>{link.description}</small>
-                  </span>
-                  <ArrowRight size={19} />
-                </button>
-              ))}
-            </div>
+            <More
+              demo={demo}
+              busy={busy}
+              workspace={data.workspace}
+              go={go}
+              taxReports={() => openHomeReports('dates')}
+              signOut={signOut}
+            />
           )}
           {tab === 'expenses' && (
-            <section className="panel expenses-list">
-              <div className="panel-heading">
-                <h2>Business expenses</h2>
-                <span>{data.expenses.length} recorded</span>
-              </div>
-              {!data.expenses.length ? (
-                <Empty
-                  title="No expenses yet"
-                  description="Record general business spending here. Stock purchases and sale costs already have their own place."
-                  action={() => openForm({ kind: 'expense' })}
-                  label="Add expense"
-                />
-              ) : (
-                [...data.expenses]
-                  .sort((a, b) => b.spent_on.localeCompare(a.spent_on))
-                  .map((e) => (
-                    <div className="reconcile-row" key={e.id}>
-                      <span>
-                        {e.title}
-                        <small>
-                          {e.spent_on}
-                          {e.notes && ' · ' + e.notes}
-                        </small>
-                      </span>
-                      <b>{gbp(e.amount_pence)}</b>
-                    </div>
-                  ))
-              )}
-            </section>
+            <Expenses
+              expenses={data.expenses}
+              total={t.expenses}
+              reports={() => {
+                go('reports');
+                setReportEntry('exports');
+              }}
+            />
           )}
+          {tab === 'appearance' && <ThemeControl />}
+          {tab === 'account' && <AccountSettings demo={demo} email={email} />}
           {tab === 'settings' && (
-            <div className="settings-grid">
-              <ThemeControl />
-              {!demo && <PasswordSettings email={email} />}
-              <section className="panel">
-                <h2>Workspace details</h2>
-                <p className="muted">{data.workspace.name}</p>
-                <div className="reconcile-row">
-                  <span>Your role</span>
-                  <b>{labelStatus(data.workspace.role)}</b>
-                </div>
-                <div className="reconcile-row">
-                  <span>Currency</span>
-                  <b>GBP · integer pence</b>
-                </div>
-                <div className="reconcile-row">
-                  <span>Workspace ID</span>
-                  <code>{data.workspace.id}</code>
-                </div>
-                <div className="reconcile-row">
-                  <span>Data mode</span>
-                  <b>{demo ? 'Local demo only' : 'Connected Supabase'}</b>
-                </div>
-                <button className="secondary" disabled={busy} onClick={signOut}>
-                  <LogOut size={16} /> {demo ? 'Exit demo' : 'Sign out'}
-                </button>
-              </section>
-              <section className="panel">
-                <div className="panel-heading">
-                  <h2>People & access</h2>
-                  {data.workspace.role === 'owner' && !demo && (
-                    <button className="text-link" onClick={() => openForm({ kind: 'invite' })}>
-                      Invite member <Plus size={16} />
-                    </button>
-                  )}
-                </div>
-                {data.members.map((m) => (
-                  <div className="reconcile-row" key={m.user_id}>
-                    <span>
-                      {m.user_id}
-                      <small>
-                        {m.user_id === 'Local demo owner'
-                          ? 'Sample identity'
-                          : m.user_id.length > 20
-                            ? 'User ID'
-                            : ''}
-                      </small>
-                    </span>
-                    <b>{labelStatus(m.role)}</b>
-                  </div>
-                ))}
-                <p className="form-note">
-                  Members can manage inventory and bookkeeping. Owners can invite collaborators.
-                  Each business has its own workspace and access policies.
-                </p>
-                {invitePanel}
-              </section>
-              {demo ? (
-                <section className="panel">
-                  <h2>Your local demo</h2>
-                  <p className="muted">
-                    Try every stock and sales workflow. Demo records never go to Supabase or your
-                    real accounts.
-                  </p>
-                  <div className="settings-buttons">
-                    <button className="secondary" onClick={() => resetDemo(true)}>
-                      Restore sample demo
-                    </button>
-                    <button className="secondary" onClick={() => resetDemo(false)}>
-                      Start with empty demo
-                    </button>
-                  </div>
-                </section>
-              ) : (
-                <section className="panel">
-                  <h2>Another business?</h2>
-                  <form onSubmit={createWorkspace}>
-                    <label className="field">
-                      <span>New workspace name</span>
-                      <input name="name" required maxLength={100} />
-                    </label>
-                    <button className="secondary" disabled={busy}>
-                      Create another workspace <Plus size={16} />
-                    </button>
-                  </form>
-                </section>
-              )}
-              <section className="panel">
-                <h2>Keep it close</h2>
-                <p className="muted">
-                  Install HaloCloset Tracker from your browser’s app menu. On iPhone, open in Safari
-                  and use Share → Add to Home Screen.
-                </p>
-                <p className="form-note">
-                  An internet connection is needed for connected financial records. Private data
-                  isn’t cached for offline access.
-                </p>
-              </section>
-            </div>
+            <WorkspaceSettings
+              workspace={data.workspace}
+              workspaces={workspaces}
+              members={data.members}
+              invitations={invitePanel}
+              demo={demo}
+              busy={busy}
+              switchWorkspace={changeWorkspace}
+              createWorkspace={createWorkspace}
+              invite={() => openForm({ kind: 'invite' })}
+              resetDemo={resetDemo}
+            />
           )}
         </main>
         <footer className="app-footer">
@@ -1747,12 +1638,7 @@ export default function Tracker() {
               </button>
             )}
             <button
-              className={
-                tab === n.id ||
-                (n.id === 'more' && ['bundles', 'reports', 'expenses', 'settings'].includes(tab))
-                  ? 'active'
-                  : ''
-              }
+              className={tab === n.id || (n.id === 'more' && moreDestination) ? 'active' : ''}
               aria-current={tab === n.id ? 'page' : undefined}
               onClick={() => go(n.id)}
             >
