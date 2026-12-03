@@ -250,8 +250,7 @@
   color: var(--hero-quiet);
 }
 
-.shell .heroAmount,
-.shell .salesAmount {
+.shell .heroAmount {
   font-weight: 650;
   letter-spacing: -0.052em;
   line-height: 1.04;
@@ -299,8 +298,6 @@
   border-color: var(--border);
 }
 
-.sales,
-.position,
 .checklist,
 .taxLedger,
 .message,
@@ -308,9 +305,36 @@
   padding: var(--card-pad);
 }
 
-.salesAmount {
-  margin-block: 4px 13px;
-  font-size: clamp(30px, 7.7vw, 43px);
+.summaryCard {
+  padding: 5px var(--card-pad);
+}
+
+.summaryCard .ledger {
+  margin-top: 0;
+  gap: 0;
+}
+
+.summaryCard .ledger div {
+  align-items: baseline;
+  padding-block: 8px;
+}
+
+.summaryCard .ledger div + div {
+  border-top: 1px solid var(--border);
+}
+
+.summaryCard dt {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.summaryCard dd {
+  font-size: clamp(18px, 4.8vw, 24px);
+  letter-spacing: -0.035em;
+}
+
+.inlineEmpty {
+  margin-block: 0 7px;
 }
 
 .breakdownHeading {
@@ -319,7 +343,7 @@
   justify-content: space-between;
   align-items: baseline;
   column-gap: 10px;
-  margin-bottom: 6px;
+  margin-block: 16px 6px;
 }
 
 .breakdownHeading h3 {
@@ -379,30 +403,6 @@
   font-weight: 620;
 }
 
-.position {
-  padding-block-end: 5px;
-}
-
-.metricRow {
-  display: grid;
-  grid-template-columns: 35px minmax(0, 1fr) auto;
-  gap: 9px;
-  align-items: start;
-  padding-block: 0 13px;
-}
-
-.metricRow + .metricRow {
-  padding-block-start: 13px;
-  padding-block-end: 7px;
-  border-top: 1px solid var(--border);
-}
-
-.metricRow p {
-  margin-top: 3px;
-  font-size: 12px;
-  color: var(--quiet);
-}
-
 .rowIcon {
   display: grid;
   width: 34px;
@@ -413,53 +413,60 @@
   background: var(--icon-bg);
 }
 
-.metricAmount {
-  text-align: end;
-  font-size: clamp(16px, 4.75vw, 25px);
-  font-weight: 650;
-  letter-spacing: -0.045em;
-}
-
 .negative {
   color: var(--negative);
 }
 
-.explanation summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
-  gap: 8px;
+.disclosure summary {
+  border-radius: var(--radius);
   list-style: none;
   cursor: pointer;
-  font-size: 13px;
-  color: var(--quiet);
-  font-weight: 560;
 }
 
-.explanation summary::-webkit-details-marker {
+.disclosure summary::-webkit-details-marker {
   display: none;
 }
 
-.explanation[open] summary svg {
+.disclosure[open] > summary > svg {
   transform: rotate(180deg);
 }
 
-.explanation dl {
+.breakdownGrid {
   display: grid;
-  gap: 11px;
-  padding: 12px 0 14px;
+  gap: var(--gap);
+  padding: 0 var(--card-pad) var(--card-pad);
+}
+
+.breakdownGrid section {
+  min-width: 0;
+  padding-top: var(--gap);
   border-top: 1px solid var(--border);
+}
+
+.breakdownGrid p {
+  margin-top: 9px;
   font-size: 13px;
-}
-
-.explanation dt {
-  margin-bottom: 2px;
-  font-weight: 650;
-}
-
-.explanation dd {
   color: var(--quiet);
+}
+
+.cashSummary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 8px;
+  margin-top: 15px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+
+.cashSummary strong {
+  font-size: clamp(17px, 4.5vw, 21px);
+}
+
+.cashSummary p {
+  grid-column: 1 / -1;
+  margin-top: 3px;
 }
 
 .rowButton {
@@ -605,6 +612,62 @@
   border-top: 1px solid var(--border);
   margin-top: 16px;
   padding-top: 15px;
+}
+
+.historyChart {
+  margin-bottom: var(--gap);
+}
+
+.chartContent {
+  padding: 0 var(--card-pad) var(--card-pad);
+  color: var(--quiet);
+  font-size: 12px;
+}
+
+.chartLegend,
+.chartLegend span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chartLegend {
+  gap: 8px 16px;
+  margin-block: 9px 12px;
+}
+
+.chartLegend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.chartMonth {
+  display: grid;
+  grid-template-columns: 63px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  margin-block-start: 8px;
+}
+
+.chartBars {
+  position: relative;
+  display: grid;
+  gap: 3px;
+}
+
+.chartBars::before {
+  position: absolute;
+  inset: 0 auto 0 var(--zero);
+  border-inline-start: 1px solid var(--control);
+  content: '';
+}
+
+.chartBars span {
+  display: block;
+  height: 8px;
+  border-radius: 2px;
 }
 
 .notice {
@@ -825,7 +888,6 @@
   }
 
   .heroLink:hover span:last-child,
-  .explanation summary:hover,
   .back:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -863,19 +925,6 @@
   .heroLink {
     margin-top: 10px;
     margin-bottom: -12px;
-  }
-
-  .salesAmount {
-    margin-bottom: 9px;
-  }
-
-  .metricRow {
-    padding-bottom: 9px;
-  }
-
-  .metricRow + .metricRow {
-    padding-top: 11px;
-    padding-bottom: 2px;
   }
 
   .shell .yearField select {
@@ -946,22 +995,18 @@
     margin-top: 23px;
   }
 
-  .salesAmount {
-    margin-block: 6px 17px;
+  .overviewAction {
+    grid-column: 1 / -1;
+  }
+
+  .breakdownGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: calc(2 * var(--gap));
   }
 
   .payoutRows {
     margin-top: 12px;
     gap: 8px;
-  }
-
-  .metricRow {
-    gap: 12px;
-    padding-bottom: 17px;
-  }
-
-  .metricRow + .metricRow {
-    padding-top: 17px;
   }
 
   .checklistIcon {

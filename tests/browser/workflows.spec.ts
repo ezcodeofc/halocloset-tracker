@@ -30,6 +30,125 @@ async function noOverflow(page: Page) {
   );
 }
 
+test('Add Stock keeps photo selection, camera input and supporting files', async ({
+  page,
+}, info) => {
+  const openAdd = async (kind: RegExp) => {
+    if (info.project.name === 'desktop') {
+      await page.getByRole('button', { name: 'Add Stock', exact: true }).click();
+    } else {
+      await navigation(page, info).getByRole('button', { name: 'Add', exact: true }).click();
+    }
+    await page.getByRole('button', { name: kind }).click();
+  };
+  await page.goto('/');
+  await page.evaluate(
+    ({ key, workspace }) => localStorage.setItem(key, JSON.stringify(workspace)),
+    {
+      key: DEMO_KEY,
+      workspace: emptyDemo(),
+    },
+  );
+  await page.getByRole('button', { name: 'Explore the local demo' }).click();
+  const dialog = page.getByRole('dialog');
+
+  await openAdd(/^Add Single Item/);
+  await dialog.getByLabel('Item name').fill('Sample camera coat');
+  await dialog.getByLabel('Purchase price', { exact: true }).fill('12.00');
+  const gallery = dialog.getByLabel('Item photograph', { exact: true });
+  const camera = dialog.getByLabel('Camera for Item photograph', { exact: true });
+  await expect(gallery).toBeVisible();
+  await expect(camera).toBeVisible();
+  await expect(camera).toHaveAttribute('capture', 'environment');
+  const chooser = page.waitForEvent('filechooser');
+  await gallery.click();
+  await (await chooser).setFiles('public/icon-192.png');
+  await expect(dialog.getByText('icon-192.png', { exact: true })).toBeVisible();
+  await camera.setInputFiles('public/icon-512.png');
+  await expect(gallery).toHaveValue('');
+  await expect(dialog.getByText('icon-512.png', { exact: true })).toBeVisible();
+  await details(page);
+  await dialog.getByLabel('Brand', { exact: true }).fill('Sample label');
+  await dialog.getByLabel('Size', { exact: true }).fill('M');
+  await dialog.getByRole('combobox', { name: 'Category', exact: true }).selectOption('Outerwear');
+  await dialog.getByRole('combobox', { name: 'Status', exact: true }).selectOption('listed');
+  await dialog.getByLabel('SKU', { exact: true }).fill('SAMPLE-COAT');
+  await dialog.getByLabel('Planned selling price', { exact: true }).fill('24.50');
+  await dialog.getByLabel('Notes', { exact: true }).fill('Synthetic stock note');
+  await dialog
+    .getByLabel('Where you bought it / supplier', { exact: true })
+    .fill('Sample supplier');
+  await dialog.getByLabel('Extra buying costs', { exact: true }).fill('1.75');
+  await dialog.getByRole('button', { name: 'Save Item', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const stock = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), DEMO_KEY);
+  expect(stock.items[0]).toMatchObject({
+    title: 'Sample camera coat',
+    brand: 'Sample label',
+    size: 'M',
+    category: 'Outerwear',
+    status: 'listed',
+    sku: 'SAMPLE-COAT',
+    listing_pence: 2450,
+    notes: 'Synthetic stock note',
+    cost_pence: 1375,
+  });
+  expect(stock.lots[0]).toMatchObject({ source: 'Sample supplier', additional_pence: 175 });
+  await navigation(page, info).getByRole('button', { name: 'Stock', exact: true }).click();
+  await expect
+    .poll(() =>
+      page
+        .getByRole('img', { name: 'Sample camera coat', exact: true })
+        .evaluate((image) => (image as HTMLImageElement).naturalWidth),
+    )
+    .toBe(512);
+
+  await navigation(page, info).getByRole('button', { name: 'Home', exact: true }).click();
+  await openAdd(/^Add Bundle/);
+  await dialog.getByLabel('Total purchase cost', { exact: true }).fill('10.00');
+  await dialog.getByLabel('Number of items').fill('2');
+  await dialog
+    .getByLabel('Bundle photograph', { exact: true })
+    .setInputFiles('public/icon-192.png');
+  await details(page);
+  await dialog.getByLabel('Bundle name').fill('Sample receipt bundle');
+  let pdf = '%PDF-1.4\n';
+  const offsets = ['0000000000 65535 f \n'];
+  for (const body of [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>',
+  ]) {
+    offsets.push(`${String(pdf.length).padStart(10, '0')} 00000 n \n`);
+    pdf += `${offsets.length - 1} 0 obj\n${body}\nendobj\n`;
+  }
+  pdf += `xref\n0 4\n${offsets.join('')}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`;
+  await dialog.getByLabel('Receipt (optional)', { exact: true }).setInputFiles({
+    name: 'synthetic-receipt.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(pdf),
+  });
+  await dialog.getByRole('button', { name: 'Save Bundle', exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Explore the local demo' }).click();
+  await more(page, info, 'Purchases & Bundles');
+  await page
+    .locator('article')
+    .filter({ has: page.getByRole('heading', { name: 'Sample receipt bundle' }) })
+    .getByRole('button', { name: 'View items & allocations', exact: true })
+    .click();
+  await expect(page.getByRole('link', { name: 'Bundle photo', exact: true })).toBeVisible();
+  const receipt = page.getByRole('link', { name: 'Receipt', exact: true });
+  await expect(receipt).toHaveAttribute('href', /^blob:/);
+  const saved = await receipt.evaluate(async (link: HTMLAnchorElement) => {
+    const response = await fetch(link.href);
+    return { type: response.headers.get('content-type'), contents: await response.text() };
+  });
+  expect(saved).toEqual({ type: 'application/pdf', contents: pdf });
+});
+
 for (const appearance of ['light', 'dark'] as const) {
   test(`navigation, quick bundle, mark sold, payout, return, expense and reports (${appearance})`, async ({
     page,

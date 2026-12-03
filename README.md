@@ -21,7 +21,7 @@ Open `http://localhost:3000` and choose **Explore the local demo** to work with 
 
 With `npm run dev` running, open [the design preview](http://localhost:3000/design-preview). The account button opens the sample scenarios. The sun and moon switch the preview theme. The preview uses its own synthetic records, and sample edits reset on refresh or when switching scenarios. It returns a 404 in production builds.
 
-See the [Phase 2 design review](docs/phase-2-design-preview.md) for the audit, financial definitions, design system and implementation questions.
+See the [Phase 2 design review](docs/phase-2-design-preview.md) for the tracker audit and design system, and the [Phase 2.1 review](docs/phase-2.1-financial-clarity.md) for the proposed financial labels and feature-preservation checklist.
 
 ### Optional development Supabase project
 

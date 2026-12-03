@@ -1,5 +1,7 @@
 # HaloCloset 2.0 design preview
 
+The [Phase 2.1 review](phase-2.1-financial-clarity.md) records the refined Overview and the checklist for preserving tracker features during implementation.
+
 Open `/design-preview` with `npm run dev`. The workspace button switches among outstanding payouts, positive cash, no sales, large balances and a simulated load error. Retry shows the loading treatment. The sun and moon switch theme. Add opens an interactive stock form, while stock and sales rows open example details. Self Assessment has two example years, a checklist for each year and a downloadable sample summary.
 
 ## Existing application audit

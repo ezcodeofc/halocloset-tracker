@@ -225,6 +225,36 @@ test('new user creates her own workspace; existing user accepts invitation into 
     '/rest/v1/rpc/accept_invitation',
   ]);
 });
+test('workspace switch reloads the selected workspace in both directions', async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== 'desktop',
+    'The existing workspace switch is in the desktop sidebar.',
+  );
+  await fixture(page);
+  await login(page);
+  await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+  await settings(page, info);
+  await page.getByRole('button', { name: 'Accept invitation' }).click();
+  const workspace = page.getByLabel('Switch workspace');
+  await expect(workspace).toHaveValue(invitedWorkspace);
+
+  for (const workspaceIdToLoad of [workspaceId, invitedWorkspace]) {
+    const request = page.waitForRequest((entry) => {
+      const url = new URL(entry.url());
+      return (
+        url.pathname === '/rest/v1/inventory_items' &&
+        url.searchParams.get('workspace_id') === `eq.${workspaceIdToLoad}`
+      );
+    });
+    await workspace.selectOption(workspaceIdToLoad);
+    await request;
+    await expect(workspace).toHaveValue(workspaceIdToLoad);
+    await expect(workspace).toBeEnabled();
+    await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+  }
+});
 test('signing out clears private account state in another open tab', async ({
   page,
   context,

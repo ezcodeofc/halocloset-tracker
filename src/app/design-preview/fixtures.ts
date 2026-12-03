@@ -2,7 +2,7 @@ import { taxYear, totals } from '@/lib/money';
 import type { Item, Lot, Sale, Snapshot } from '@/lib/types';
 
 export const scenarios = {
-  awaiting: 'Outstanding payouts',
+  awaiting: 'Awaiting payout',
   received: 'Positive cash position',
   empty: 'No sales yet',
   large: 'Large balances',
@@ -206,11 +206,14 @@ export function exampleSnapshot(scenario: AvailableScenario): Snapshot {
 
 export function overview(data: Snapshot) {
   const summary = totals(data);
+  const otherSellingCosts = summary.invested - summary.purchaseSpending - summary.expenses;
   return {
     ...summary,
     salesAfterReversals: summary.gross - summary.revenueReversed,
     profitAfterExpenses: summary.profit - summary.expenses,
     netPayouts: summary.recovered + summary.unpaid,
+    otherSellingCosts,
+    platformFees: summary.sellingCosts - otherSellingCosts,
   };
 }
 

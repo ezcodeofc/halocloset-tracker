@@ -182,7 +182,10 @@ function AddStock({ save }: { save: (title: string, amount: number) => void }) {
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate>
-      <p>Try adding an item to the sample workspace for this session.</p>
+      <p>
+        Try adding a sample item for this session. In the tracker, you can take or choose a photo
+        directly from Add Stock.
+      </p>
       <label>
         Item name
         <input
@@ -379,7 +382,7 @@ export default function DesignPreview() {
                   <RowIcon icon={CircleAlert} />
                   <h2>Sample figures are unavailable</h2>
                   <p role="alert">
-                    This example simulates a load error. Retry to return to the outstanding-payout
+                    This example simulates a load error. Retry to return to the Awaiting payout
                     sample.
                   </p>
                   <button type="button" className={styles.primary} onClick={() => setLoading(true)}>

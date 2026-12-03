@@ -17,11 +17,24 @@ describe('design preview fixtures', () => {
       expenses: 3500,
       profitAfterExpenses: 85_000,
       stockCost: 25_000,
+      purchaseSpending: 82_500,
+      otherSellingCosts: 6000,
+      platformFees: 8000,
+      costOfSales: 57_500,
       invested: 92_000,
       cash: -25_500,
     });
     expect(figures.recovered + figures.unpaid).toBe(figures.netPayouts);
-    expect(figures.netPayouts + 8000).toBe(figures.salesAfterReversals);
+    expect(figures.netPayouts + figures.platformFees).toBe(figures.salesAfterReversals);
+    expect(figures.purchaseSpending + figures.otherSellingCosts + figures.expenses).toBe(
+      figures.invested,
+    );
+    expect(
+      figures.salesAfterReversals -
+        figures.costOfSales -
+        figures.otherSellingCosts -
+        figures.platformFees,
+    ).toBe(figures.profit);
   });
 
   test('recording the outstanding payout changes cash without changing profit or sales', () => {

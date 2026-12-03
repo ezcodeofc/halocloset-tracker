@@ -14,6 +14,10 @@ function nav(page: Page) {
   return page.getByRole('navigation', { name: 'Preview navigation' });
 }
 
+function breakdown(page: Page) {
+  return page.locator('summary').filter({ hasText: 'Financial breakdown' });
+}
+
 async function accessible(page: Page) {
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
@@ -28,7 +32,8 @@ test('production serves a 404 without the sample experience', async ({ page }) =
   const response = await page.goto(route);
   expect(response?.status()).toBe(404);
   await expect(nav(page)).toHaveCount(0);
-  await expect(page.getByText('Profit after recorded expenses')).toHaveCount(0);
+  await expect(page.getByText('Overall profit', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Financial breakdown', { exact: true })).toHaveCount(0);
 });
 
 test.describe('local sample experience', () => {
@@ -42,37 +47,55 @@ test.describe('local sample experience', () => {
       if (['fetch', 'xhr'].includes(request.resourceType())) requests.push(request.url());
     });
     await page.goto(route);
+    await expect(page.getByRole('region', { name: 'Overall profit', exact: true })).toContainText(
+      '£850.00',
+    );
     await expect(
-      page.getByRole('region', { name: 'Profit after recorded expenses' }),
-    ).toContainText('£850.00');
-    await expect(page.getByRole('region', { name: 'Sales after refunds' })).toContainText(
-      '£1,600.00',
-    );
-    await expect(page.getByRole('region', { name: 'Sales after refunds' })).toContainText(
-      '£665.00',
-    );
-    await expect(page.getByRole('region', { name: 'Sales after refunds' })).toContainText(
-      '£855.00',
-    );
-    await expect(page.getByRole('region', { name: 'Stock and cash position' })).toContainText(
-      '−£255.00',
-    );
-    const details = page.getByText('Understand these figures', { exact: true });
-    await details.focus();
+      page.getByRole('region', { name: 'Sales and profit' }).getByRole('definition'),
+    ).toHaveText(['£1,600.00', '£885.00']);
+    await expect(
+      page.getByRole('region', { name: 'Spending', exact: true }).getByRole('definition'),
+    ).toHaveText(['£825.00', '£920.00']);
+    const payouts = page.getByRole('region', { name: 'Sales and payouts' });
+    const cash = page.getByRole('region', { name: 'Stock and cash' });
+    await expect(payouts).toBeHidden();
+    await expect(cash).toBeHidden();
+    await breakdown(page).focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByText(/Buying stock or waiting for a payout/)).toBeVisible();
+    await expect(breakdown(page)).toBeFocused();
+    await expect(payouts.getByRole('definition')).toHaveText([
+      '£1,780.00',
+      '−£180.00',
+      '£1,600.00',
+      '£665.00',
+      '£855.00',
+    ]);
+    await expect(
+      page.getByRole('region', { name: 'Where your money went' }).getByRole('definition'),
+    ).toHaveText(['£825.00', '£60.00', '£35.00', '£920.00']);
+    await expect(
+      page.getByRole('region', { name: 'How profit adds up' }).getByRole('definition'),
+    ).toHaveText(['£1,600.00', '−£575.00', '−£80.00', '−£60.00', '£885.00', '−£35.00', '£850.00']);
+    await expect(cash).toContainText('£250.00');
+    await expect(cash).toContainText('−£255.00');
+    await expect(cash).toContainText('You’ve spent £255 more than you’ve received so far.');
+    await page.keyboard.press('Space');
+    await expect(cash).toBeHidden();
     await page.getByRole('button', { name: /Monthly activity/ }).click();
     await expect(page.getByRole('heading', { name: 'Monthly activity', level: 1 })).toBeFocused();
     await expect(page.getByRole('heading', { name: 'Nov 2026' })).toBeVisible();
+    const chart = page.locator('summary').filter({ hasText: 'Monthly chart' });
+    await expect(page.getByText('Exact amounts are listed below by month.')).toBeHidden();
+    await chart.click();
+    await expect(page.getByText('Exact amounts are listed below by month.')).toBeVisible();
     await page.getByRole('button', { name: 'Overview', exact: true }).click();
 
     await selectScenario(page, 'Positive cash position');
-    await expect(page.getByRole('region', { name: 'Stock and cash position' })).toContainText(
-      '£600.00',
-    );
-    await expect(page.getByRole('region', { name: 'Sales after refunds' })).toContainText(
-      '£1,520.00',
-    );
+    await breakdown(page).click();
+    await expect(cash).toContainText('£600.00');
+    await expect(cash).toContainText('You’ve received £600 more than you’ve spent so far.');
+    await expect(payouts.getByRole('definition').nth(3)).toHaveText('£1,520.00');
+    await expect(payouts.getByRole('definition').last()).toHaveText('£0.00');
     await selectScenario(page, 'No sales yet');
     await expect(page.getByText(/No sales recorded yet/)).toBeVisible();
     await nav(page).getByRole('button', { name: 'Sales', exact: true }).click();
@@ -81,9 +104,7 @@ test.describe('local sample experience', () => {
     await expect(page.getByRole('main').getByRole('alert')).toContainText('simulates a load error');
     await page.getByRole('button', { name: 'Retry' }).click();
     await expect(page.getByRole('heading', { name: 'Loading sample figures' })).toBeVisible();
-    await expect(
-      page.getByRole('region', { name: 'Profit after recorded expenses' }),
-    ).toContainText('£850.00');
+    await expect(page.getByRole('region', { name: 'Overall profit' })).toContainText('£850.00');
     expect(
       requests.filter(
         (url) =>
@@ -145,9 +166,11 @@ test.describe('local sample experience', () => {
     await expect(page.getByRole('status')).toContainText('Linen jacket added');
     await expect(page.getByRole('button', { name: /Linen jacket/ })).toContainText('£12.55');
     await nav(page).getByRole('button', { name: 'Home', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Stock and cash position' })).toContainText(
-      '−£267.55',
-    );
+    await expect(
+      page.getByRole('region', { name: 'Spending', exact: true }).getByRole('definition'),
+    ).toHaveText(['£837.55', '£932.55']);
+    await breakdown(page).click();
+    await expect(page.getByRole('region', { name: 'Stock and cash' })).toContainText('−£267.55');
     await nav(page).getByRole('button', { name: 'Sales', exact: true }).click();
     await page.getByRole('button', { name: /Knitwear collection/ }).click();
     await expect(page.getByRole('dialog')).toContainText('Expected payout');
@@ -166,12 +189,20 @@ test.describe('local sample experience', () => {
         const mode = page.getByRole('button', { name: theme });
         await mode.click();
         await expect(mode).toHaveAttribute('aria-pressed', 'true');
-        await expect(page.getByText('£8,500,000.00', { exact: true })).toBeVisible();
+        await expect(
+          page.getByRole('region', { name: 'Overall profit', exact: true }),
+        ).toContainText('£8,500,000.00');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
+        );
+        if (width === 375 || width === 1440) await accessible(page);
+        await breakdown(page).click();
         await expect(page.getByText('−£2,550,000.00', { exact: true })).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           width,
         );
         if (width === 375 || width === 1440) await accessible(page);
+        await breakdown(page).click();
       }
     }
     await page.setViewportSize({ width: 390, height: 844 });
