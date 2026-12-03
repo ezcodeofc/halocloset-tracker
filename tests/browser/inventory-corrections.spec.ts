@@ -49,6 +49,25 @@ async function download(page: Page, kind: string) {
 async function options(page: Page) {
   await page.getByRole('dialog').locator('summary').filter({ hasText: 'More options' }).click();
 }
+async function homeBalances(
+  page: Page,
+  info: TestInfo,
+  spend: string,
+  stock: string,
+  cash: string,
+) {
+  await go(page, info, 'Home');
+  await expect(
+    page.getByRole('region', { name: 'Spending', exact: true }).getByRole('definition'),
+  ).toHaveText([spend, spend]);
+  await expect(page.getByRole('region', { name: 'Overall profit', exact: true })).toContainText(
+    '£0.00',
+  );
+  await page.locator('summary').filter({ hasText: 'Financial breakdown' }).click();
+  const balances = page.getByRole('region', { name: 'Stock and cash' });
+  await expect(balances.getByRole('definition')).toHaveText(stock);
+  await expect(balances.getByText(cash, { exact: true }).last()).toBeVisible();
+}
 async function accessible(page: Page) {
   expect(
     (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations.map(
@@ -72,10 +91,7 @@ for (const appearance of ['light', 'dark']) {
     await dialog.getByRole('button', { name: 'Save purchase price' }).click();
     await expect(dialog).not.toBeVisible();
     await expect(page.locator('.item-prices')).toContainText('£9.25');
-    await go(page, info, 'Home');
-    await expect(
-      page.getByRole('region', { name: 'Spending', exact: true }).getByRole('definition').first(),
-    ).toHaveText('£9.25');
+    await homeBalances(page, info, '£9.25', '£9.25', '−£9.25');
     await go(page, info, 'Sales');
     const cash = page.getByRole('region', { name: 'Overall cash position' });
     await expect(cash.locator(':scope > strong')).toHaveText('-£9.25');
@@ -106,10 +122,7 @@ for (const appearance of ['light', 'dark']) {
     await dialog.getByRole('button', { name: 'Confirm removal' }).click();
     await expect(dialog).not.toBeVisible();
     await expect(page.locator('.item-card')).toHaveCount(0);
-    await go(page, info, 'Home');
-    await expect(
-      page.getByRole('region', { name: 'Spending', exact: true }).getByRole('definition').first(),
-    ).toHaveText('£0.00');
+    await homeBalances(page, info, '£0.00', '£0.00', '£0.00');
     const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), DEMO_KEY);
     expect(saved.items).toHaveLength(1);
     expect(saved.lots[0].void_reason).toBe('Duplicate');
@@ -136,8 +149,17 @@ test('bundle allocations stay exact and the whole unsold bundle can be voided', 
   await dialog.getByRole('button', { name: 'Save record' }).click();
   await expect(dialog.getByRole('alert')).toContainText('equal');
   await dialog.getByRole('button', { name: 'Split equally' }).click();
+  await expect(dialog.getByLabel(d.items[0].title, { exact: true })).toHaveValue('3.75');
+  for (const [index, amount] of ['3.25', '4.00', '4.00'].entries()) {
+    await dialog.getByLabel(d.items[index].title, { exact: true }).fill(amount);
+  }
   await dialog.getByRole('button', { name: 'Save record' }).click();
   await expect(dialog).not.toBeVisible();
+  await expect(page.getByRole('region', { name: 'Workspace inventory totals' })).toContainText(
+    '£11.25',
+  );
+  await homeBalances(page, info, '£11.25', '£11.25', '−£11.25');
+  await go(page, info, 'Stock');
   await page.locator('.item-title').first().click();
   await options(page);
   await dialog.getByRole('button', { name: 'Remove mistaken entry', exact: true }).click();
@@ -146,8 +168,12 @@ test('bundle allocations stay exact and the whole unsold bundle can be voided', 
   await dialog.getByRole('checkbox').check();
   await dialog.getByRole('button', { name: 'Confirm removal' }).click();
   await expect(page.locator('.item-card')).toHaveCount(0);
+  await homeBalances(page, info, '£0.00', '£0.00', '£0.00');
   const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), DEMO_KEY);
   expect(saved.items).toHaveLength(3);
+  expect(saved.items.map((item: { cost_pence: number }) => item.cost_pence)).toEqual([
+    325, 400, 400,
+  ]);
   expect(
     saved.items.reduce((sum: number, i: { cost_pence: number }) => sum + i.cost_pence, 0),
   ).toBe(1125);
@@ -171,10 +197,7 @@ test('archive leaves purchase spending and cash unchanged and stays in exports',
   await page.getByRole('button', { name: 'All', exact: true }).click();
   await expect(page.locator('.item-card')).toHaveCount(1);
   await expect(page.locator('.status-archived')).toBeVisible();
-  await go(page, info, 'Home');
-  await expect(
-    page.getByRole('region', { name: 'Spending', exact: true }).getByRole('definition').first(),
-  ).toHaveText('£11.25');
+  await homeBalances(page, info, '£11.25', '£0.00', '−£11.25');
   await go(page, info, 'Sales');
   await expect(
     page.getByRole('region', { name: 'Overall cash position' }).locator(':scope > strong'),

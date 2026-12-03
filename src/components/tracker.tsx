@@ -62,7 +62,7 @@ const nav = [
 ] as const;
 const pageTitles: Record<Tab, string> = {
   overview: 'Overview',
-  inventory: 'Your stock',
+  inventory: 'Stock',
   sales: 'Your sales',
   more: 'A little more',
   bundles: 'Purchases & bundles',
@@ -903,7 +903,9 @@ export default function Tracker() {
     return { items, t: totals(subset) };
   }
   return (
-    <div className={`app-shell${tab === 'overview' ? ' overview-screen' : ''}`}>
+    <div
+      className={`app-shell${tab === 'overview' ? ' overview-screen' : ''}${tab === 'inventory' || tab === 'bundles' ? ' inventory-screen' : ''}`}
+    >
       <aside className="sidebar">
         <Wordmark />
         <div className="workspace-switch">
@@ -1076,6 +1078,9 @@ export default function Tracker() {
               data={data}
               demo={demo}
               add={() => setQuick('add')}
+              purchases={() => go('bundles')}
+              available={t.available}
+              stockCost={t.stockCost}
               edit={(item) => openForm({ kind: 'edit', item })}
               sell={(item) => openForm({ kind: 'sale', item })}
             />
@@ -1088,11 +1093,13 @@ export default function Tracker() {
                     <ArrowLeft size={16} /> All purchases
                   </button>
                   <section className="panel lot-detail">
-                    <div className="panel-heading">
+                    <div className="panel-heading lot-detail-heading">
                       <div>
                         <h2>{activeLot.title}</h2>
                         <p>
-                          {activeLot.purchased_on} · {activeLot.source || 'Source not recorded'}
+                          Purchased{' '}
+                          <time dateTime={activeLot.purchased_on}>{activeLot.purchased_on}</time> ·{' '}
+                          {activeLot.source || 'Source not recorded'}
                         </p>
                       </div>
                       <button
@@ -1102,21 +1109,53 @@ export default function Tracker() {
                         Edit allocations
                       </button>
                     </div>
-                    <div className="attachment-links">
-                      <FileLink path={activeLot.photo_path} demo={demo} label="Bundle photo" />
-                      <FileLink path={activeLot.receipt_path} demo={demo} label="Receipt" />
-                    </div>
-                    <p className="form-note">
-                      Original expenditure{' '}
-                      {gbp(activeLot.purchase_pence + activeLot.additional_pence)} = purchase{' '}
-                      {gbp(activeLot.purchase_pence)} + acquisition{' '}
-                      {gbp(activeLot.additional_pence)}.
-                    </p>
+                    <dl className="lot-cost-summary">
+                      <div>
+                        <dt>Original expenditure</dt>
+                        <dd>{gbp(activeLot.purchase_pence + activeLot.additional_pence)}</dd>
+                      </div>
+                      <div>
+                        <dt>Purchase price</dt>
+                        <dd>{gbp(activeLot.purchase_pence)}</dd>
+                      </div>
+                      <div>
+                        <dt>Extra buying costs</dt>
+                        <dd>{gbp(activeLot.additional_pence)}</dd>
+                      </div>
+                    </dl>
+                    {(activeLot.photo_path || activeLot.receipt_path) && (
+                      <section className="lot-attachments" aria-label="Purchase attachments">
+                        <h3>Attachments</h3>
+                        <div className="attachment-links">
+                          <FileLink path={activeLot.photo_path} demo={demo} label="Bundle photo" />
+                          <FileLink path={activeLot.receipt_path} demo={demo} label="Receipt" />
+                        </div>
+                      </section>
+                    )}
+                    <section className="lot-items" aria-label="Items and allocated costs">
+                      <h3>Items and allocated costs</h3>
+                      {lotData(activeLot).items.map((i) => (
+                        <div className="lot-item" key={i.id}>
+                          <span>
+                            <strong>{itemName(i, activeLot)}</strong>
+                            <small>
+                              {labelStatus(i.status)} · Allocated {gbp(i.cost_pence)}
+                            </small>
+                          </span>
+                          <button
+                            className="text-link"
+                            onClick={() => openForm({ kind: 'edit', item: i })}
+                          >
+                            Edit item <ArrowRight size={14} />
+                          </button>
+                        </div>
+                      ))}
+                    </section>
                     <details className="more-details">
                       <summary>More options</summary>
                       <div>
                         <button
-                          className="secondary"
+                          className="secondary stock-destructive"
                           onClick={() => openForm({ kind: 'remove', lot: activeLot })}
                         >
                           Remove mistaken entry
@@ -1127,22 +1166,6 @@ export default function Tracker() {
                         </p>
                       </div>
                     </details>
-                    {lotData(activeLot).items.map((i) => (
-                      <div className="lot-item" key={i.id}>
-                        <span>
-                          <strong>{itemName(i, activeLot)}</strong>
-                          <small>
-                            {labelStatus(i.status)} · Allocated {gbp(i.cost_pence)}
-                          </small>
-                        </span>
-                        <button
-                          className="text-link"
-                          onClick={() => openForm({ kind: 'edit', item: i })}
-                        >
-                          Edit item <ArrowRight size={14} />
-                        </button>
-                      </div>
-                    ))}
                   </section>
                 </>
               ) : (
@@ -1904,6 +1927,11 @@ export default function Tracker() {
           save={save}
           close={() => setForm(null)}
           open={openForm}
+          viewPurchase={(lot) => {
+            setForm(null);
+            go('bundles');
+            setActiveLot(lot);
+          }}
         />
       )}
       {notice && (

@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect, useRef, type FormEvent } from 'react';
-import { Camera, Upload, Check } from 'lucide-react';
+import { Check, ChevronDown, Package, ShoppingBag } from 'lucide-react';
 import type { Item, Lot, Sale, SaleLine, Snapshot } from '@/lib/types';
 import { statuses, channels } from '@/lib/types';
 import { allocate, pence, gbp, profit } from '@/lib/money';
@@ -8,6 +8,8 @@ import { upload } from '@/lib/data';
 import { saveDemoFile } from '@/lib/demo-files';
 import Modal from './modal';
 import { itemName } from './simple-ui';
+import StockAttachment from './stock-attachment';
+import { formatAddedDate } from '@/lib/stock-dates';
 export type FormKind =
   | { kind: 'single' | 'bundle' | 'expense' | 'invite' }
   | { kind: 'edit' | 'sale' | 'price' | 'archive'; item: Item }
@@ -127,64 +129,6 @@ function Select({
     </label>
   );
 }
-function PhotoInput({
-  name,
-  label = 'Item photograph',
-  receipt = false,
-}: {
-  name: string;
-  label?: string;
-  receipt?: boolean;
-}) {
-  const [filename, setFilename] = useState('');
-  const gallery = useRef<HTMLInputElement>(null),
-    camera = useRef<HTMLInputElement>(null);
-  return (
-    <div className="photo-picker">
-      <label className="upload">
-        <Upload size={21} />
-        <span>
-          <strong>{filename || label}</strong>
-          <small>
-            {receipt ? 'Image or PDF · up to 10 MB' : 'Choose an image · optional · up to 10 MB'}
-          </small>
-        </span>
-        <input
-          ref={gallery}
-          aria-label={label}
-          name={name}
-          type="file"
-          accept={
-            receipt
-              ? 'image/jpeg,image/png,image/webp,application/pdf'
-              : 'image/jpeg,image/png,image/webp'
-          }
-          onChange={(e) => {
-            setFilename(e.target.files?.[0]?.name ?? '');
-            if (camera.current) camera.current.value = '';
-          }}
-        />
-      </label>
-      {!receipt && (
-        <label className="camera-trigger">
-          <Camera size={15} /> Take a photo
-          <input
-            ref={camera}
-            name={`camera_${name}`}
-            aria-label={`Camera for ${label}`}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            capture="environment"
-            onChange={(e) => {
-              setFilename(e.target.files?.[0]?.name ?? '');
-              if (gallery.current) gallery.current.value = '';
-            }}
-          />
-        </label>
-      )}
-    </div>
-  );
-}
 export default function RecordForm({
   form,
   data,
@@ -192,6 +136,7 @@ export default function RecordForm({
   save,
   close,
   open,
+  viewPurchase,
 }: {
   form: FormKind;
   data: Snapshot;
@@ -199,6 +144,7 @@ export default function RecordForm({
   save: (action: string, payload: unknown) => Promise<void>;
   close: () => void;
   open: (form: FormKind) => void;
+  viewPurchase?: (lot: Lot) => void;
 }) {
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
@@ -210,6 +156,15 @@ export default function RecordForm({
           : '',
     ),
     [lastPlatform, setLastPlatform] = useState('Vinted');
+  const submitting = useRef(false);
+  const stockEditor = form.kind === 'single' || form.kind === 'bundle' || form.kind === 'edit';
+  const stockDialog =
+    stockEditor ||
+    form.kind === 'price' ||
+    form.kind === 'allocation' ||
+    form.kind === 'remove' ||
+    form.kind === 'archive';
+  const destructive = form.kind === 'archive' || form.kind === 'remove';
   const platformKey = 'halo-platform-' + (demo ? 'demo-' : 'live-') + data.workspace.id;
   useEffect(() => {
     try {
@@ -268,7 +223,8 @@ export default function RecordForm({
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || (stockDialog && submitting.current)) return;
+    if (stockDialog) submitting.current = true;
     setBusy(true);
     setError('');
     const f = new FormData(e.currentTarget);
@@ -393,6 +349,7 @@ export default function RecordForm({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save. Try again.');
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -433,7 +390,14 @@ export default function RecordForm({
     }
   }
   return (
-    <Modal title={titles[form.kind]} close={close}>
+    <Modal
+      title={titles[form.kind]}
+      close={close}
+      className={
+        stockEditor ? 'stock-dialog stock-editor-dialog' : stockDialog ? 'stock-dialog' : undefined
+      }
+      dismissible={!stockDialog || !busy}
+    >
       <form
         onSubmit={submit}
         onInput={update}
@@ -442,12 +406,16 @@ export default function RecordForm({
           if (details) details.open = true;
         }}
       >
-        {demo && <p className="form-note">Demo workspace · saved only in this browser.</p>}
+        {demo && !stockEditor && (
+          <p className="form-note">Demo workspace · saved only in this browser.</p>
+        )}
         {(form.kind === 'single' || form.kind === 'bundle' || form.kind === 'edit') && (
           <>
-            <PhotoInput
+            <StockAttachment
               name="photo"
               label={form.kind === 'bundle' ? 'Bundle photograph' : 'Item photograph'}
+              demo={demo}
+              item={item}
             />
             {form.kind !== 'bundle' && (
               <Field
@@ -466,7 +434,8 @@ export default function RecordForm({
               />
             )}
             {form.kind !== 'edit' && (
-              <>
+              <section className="stock-purchase-fields" aria-label="Purchase details">
+                <h3>Purchase details</h3>
                 <MoneyField
                   name="purchase_pence"
                   label={form.kind === 'bundle' ? 'Total purchase cost' : 'Purchase price'}
@@ -492,41 +461,78 @@ export default function RecordForm({
                   defaultValue={today()}
                   required
                 />
-              </>
+              </section>
             )}
             {form.kind === 'edit' && (
-              <div>
-                <p className="form-note">Purchase cost {gbp(item!.cost_pence)}</p>
-                {hasHistory ? (
-                  <p className="form-note">
-                    This purchase has sale history, including any returns or refunds. Purchase costs
-                    are locked. A financial correction workflow is required to change them.
-                  </p>
-                ) : (
-                  <button
-                    type="button"
-                    className="text-link"
-                    onClick={() =>
-                      open(
-                        lotItems.length === 1
-                          ? { kind: 'price', item: item! }
-                          : { kind: 'allocation', lot: lot! },
-                      )
-                    }
-                  >
-                    {lotItems.length === 1
-                      ? 'Edit purchase price'
-                      : 'Adjust bundle cost allocations'}
-                  </button>
-                )}
+              <section className="stock-saved-details" aria-label="Current item details">
+                <dl>
+                  <div>
+                    <dt>Purchase cost</dt>
+                    <dd>{gbp(item!.cost_pence)}</dd>
+                  </div>
+                  <div>
+                    <dt>Status</dt>
+                    <dd>{labelStatus(item!.status)}</dd>
+                  </div>
+                  <div>
+                    <dt>Date added</dt>
+                    <dd>{formatAddedDate(item!.created_at)}</dd>
+                  </div>
+                  {lot && (
+                    <div>
+                      <dt>Date purchased</dt>
+                      <dd>{formatAddedDate(lot.purchased_on + 'T12:00:00Z')}</dd>
+                    </div>
+                  )}
+                </dl>
+                <div className="stock-detail-actions">
+                  {hasHistory ? (
+                    <p className="form-note">
+                      This purchase has sale history, including any returns or refunds. Purchase
+                      costs are locked. A financial correction workflow is required to change them.
+                    </p>
+                  ) : (
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() =>
+                        open(
+                          lotItems.length === 1
+                            ? { kind: 'price', item: item! }
+                            : { kind: 'allocation', lot: lot! },
+                        )
+                      }
+                    >
+                      {lotItems.length === 1
+                        ? 'Edit purchase price'
+                        : 'Adjust bundle cost allocations'}
+                    </button>
+                  )}
+                  {lot && viewPurchase && (
+                    <button type="button" className="text-link" onClick={() => viewPurchase(lot)}>
+                      <Package size={16} aria-hidden="true" /> View original purchase
+                    </button>
+                  )}
+                  {!['sold', 'archived'].includes(item!.status) && (
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => open({ kind: 'sale', item: item! })}
+                    >
+                      <ShoppingBag size={16} aria-hidden="true" /> Record a sale
+                    </button>
+                  )}
+                </div>
                 {item?.archive_reason && (
                   <p className="form-note">Archived: {item.archive_reason}</p>
                 )}
-              </div>
+              </section>
             )}
             <details className="more-details">
               <summary>
-                More Details <span>Optional</span>
+                More Details{' '}
+                <span>{form.kind === 'bundle' ? 'Receipt, supplier and costs' : 'Optional'}</span>
+                <ChevronDown size={15} aria-hidden="true" />
               </summary>
               <div>
                 {form.kind === 'bundle' && (
@@ -609,7 +615,7 @@ export default function RecordForm({
                   </>
                 )}
                 {form.kind === 'bundle' && (
-                  <PhotoInput name="receipt" label="Receipt (optional)" receipt />
+                  <StockAttachment name="receipt" label="Receipt (optional)" receipt demo={demo} />
                 )}
                 {form.kind === 'edit' && (
                   <p className="form-note">
@@ -624,7 +630,7 @@ export default function RecordForm({
                 <div className="inventory-options">
                   <button
                     type="button"
-                    className="secondary"
+                    className="secondary stock-destructive"
                     onClick={() => open({ kind: 'remove', lot: lot! })}
                   >
                     Remove mistaken entry
@@ -639,7 +645,7 @@ export default function RecordForm({
                     <>
                       <button
                         type="button"
-                        className="secondary"
+                        className="secondary stock-destructive"
                         onClick={() => open({ kind: 'archive', item: item! })}
                       >
                         Archive item
@@ -929,11 +935,16 @@ export default function RecordForm({
           </p>
         )}
         <footer>
+          {stockDialog && busy && (
+            <span className="stock-saving" role="status">
+              Saving…
+            </span>
+          )}
           <button type="button" className="secondary" onClick={close} disabled={busy}>
             Cancel
           </button>
           <button
-            className="primary"
+            className={destructive ? 'primary stock-destructive' : 'primary'}
             type="submit"
             disabled={
               busy || ((form.kind === 'remove' || form.kind === 'allocation') && hasHistory)

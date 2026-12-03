@@ -420,5 +420,8 @@ test('single item can be saved without a name and includes optional acquisition 
   ).toHaveText('£13.75');
   await nav.getByRole('button', { name: 'Stock', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Item 1', exact: true })).toBeVisible();
-  await expect(page.getByText('£13.75', { exact: true })).toBeVisible();
+  await expect(page.locator('.item-prices')).toContainText('£13.75');
+  await expect(page.getByRole('region', { name: 'Workspace inventory totals' })).toContainText(
+    '£13.75',
+  );
 });

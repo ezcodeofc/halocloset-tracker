@@ -5,10 +5,14 @@ export default function Modal({
   title,
   close,
   children,
+  className,
+  dismissible = true,
 }: {
   title: string;
   close: () => void;
   children: React.ReactNode;
+  className?: string;
+  dismissible?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -59,7 +63,7 @@ export default function Modal({
   return (
     <dialog
       ref={ref}
-      className="modal"
+      className={className ? `modal ${className}` : 'modal'}
       aria-labelledby={titleId}
       onKeyDown={(event) => {
         if (event.key !== 'Tab') return;
@@ -85,7 +89,7 @@ export default function Modal({
       }}
       onCancel={(event) => {
         event.preventDefault();
-        close();
+        if (dismissible) close();
       }}
     >
       <div className="modal-panel">
@@ -94,7 +98,13 @@ export default function Modal({
             <span className="eyebrow">HALOCLOSET TRACKER</span>
             <h2 id={titleId}>{title}</h2>
           </div>
-          <button type="button" className="icon-button" aria-label="Close dialog" onClick={close}>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Close dialog"
+            onClick={close}
+            disabled={!dismissible}
+          >
             <X size={20} />
           </button>
         </header>
