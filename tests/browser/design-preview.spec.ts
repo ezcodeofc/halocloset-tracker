@@ -163,6 +163,7 @@ test.describe('local sample experience', () => {
     } finally {
       releaseScripts();
     }
+    await page.waitForLoadState('load');
     await expect(add).toBeEnabled();
     await add.focus();
     await expect(add).toBeFocused();
