@@ -82,6 +82,7 @@ for (const theme of ['light', 'dark']) {
     await nav(page, info).getByRole('button', { name: 'Stock', exact: true }).click();
     const before = await saved(page);
     const titles = page.locator('.item-title');
+    await page.getByRole('button', { name: 'Filters and sort' }).click();
     const sort = page.getByLabel('Sort stock');
     await expect(sort).toHaveValue('added-newest');
     await expect(titles.first()).toHaveText('Recent single');
@@ -97,7 +98,6 @@ for (const theme of ['light', 'dark']) {
     await expect(titles.first()).toHaveText('Last week');
     await sort.selectOption('purchased-oldest');
     await expect(titles.first()).toHaveText('Recent single');
-    await page.locator('summary').filter({ hasText: 'More filters' }).click();
     const period = page.getByRole('combobox', { name: 'Date added', exact: true });
     await period.selectOption('7');
     await expect(titles).toHaveCount(4);

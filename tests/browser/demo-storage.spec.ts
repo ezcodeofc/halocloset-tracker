@@ -16,7 +16,7 @@ test('LAN HTTP demo works in a genuinely insecure browser context', async ({ pag
     })),
   ).toEqual({ secure: false, uuid: 'undefined', random: 'function' });
   await page.getByRole('button', { name: 'Explore the local demo' }).click();
-  await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
 });
 
 test('demo starts, persists and reloads when randomUUID is unavailable', async ({ page }) => {
@@ -28,12 +28,12 @@ test('demo starts, persists and reloads when randomUUID is unavailable', async (
   await page.goto('/');
   expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe('undefined');
   await page.getByRole('button', { name: 'Explore the local demo' }).click();
-  await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   const saved = await page.evaluate((key) => localStorage.getItem(key), DEMO_KEY);
   expect(JSON.parse(saved!).items).toHaveLength(8);
   await page.reload();
   await page.getByRole('button', { name: 'Explore the local demo' }).click();
-  await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   expect(await page.evaluate((key) => localStorage.getItem(key), DEMO_KEY)).toBe(saved);
   expect(errors).toEqual([]);
 });
@@ -64,7 +64,7 @@ test('readable but unwritable storage is detected before entering the demo', asy
   await expect(page.getByRole('main').getByRole('alert')).toContainText(
     'Allow website storage in Safari settings',
   );
-  await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toHaveCount(0);
 });
 
 test('a full store has a distinct error', async ({ page }) => {
@@ -109,7 +109,7 @@ test('blocked IndexedDB affects attachments but allows demo records', async ({ p
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore the local demo' }).click();
-  await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add Stock', exact: true }).click();
   await page.getByRole('button', { name: /^Add Single Item/ }).click();
   const dialog = page.getByRole('dialog');

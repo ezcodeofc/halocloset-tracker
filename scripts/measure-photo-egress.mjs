@@ -1,5 +1,7 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { chromium, expect } from '@playwright/test';
 
 // Run against each build with NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:55391.
@@ -8,6 +10,7 @@ const app = new URL(target);
 if (app.origin !== 'http://localhost:' + app.port || !['baseline', 'hotfix'].includes(mode))
   throw Error('Provide a localhost application URL and baseline or hotfix.');
 const width = layout === 'mobile' ? 390 : 1440;
+const screenshotDir = process.env.HALO_EGRESS_SCREENSHOTS;
 const mock = 'http://127.0.0.1:55391';
 const workspace = '10000000-0000-4000-8000-000000000001';
 const otherWorkspace = '10000000-0000-4000-8000-000000000002';
@@ -302,7 +305,14 @@ try {
       ? go('Add')
       : page.getByRole('button', { name: 'Add Stock', exact: true }).first().click();
   const dialog = page.getByRole('dialog');
+  const home = page.getByRole('heading', { name: /^(Overview|Your closet, in control\.)$/ });
   const cards = page.locator('.simple-stock .item-card');
+  let redesigned = false;
+  const editFirst = () =>
+    cards
+      .first()
+      .locator(redesigned ? '.item-title' : '.photo-button')
+      .click();
   const topPhoto = () =>
     expect
       .poll(() =>
@@ -312,12 +322,27 @@ try {
           .evaluateAll((images) => images[0]?.naturalWidth ?? 0),
       )
       .toBeGreaterThan(0);
+  async function capture(name) {
+    if (!screenshotDir || mode !== 'hotfix') return;
+    await mkdir(screenshotDir, { recursive: true });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((newValue) => {
+        window.dispatchEvent(new StorageEvent('storage', { key: 'halocloset-theme', newValue }));
+      }, theme);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await page.screenshot({
+        path: join(screenshotDir, layout + '-' + theme + '-' + name + '.png'),
+        animations: 'disabled',
+      });
+    }
+  }
+  const settle = () => expect.poll(() => !pending && Date.now() - lastActivity >= 650).toBe(true);
   async function phase(name, action) {
     counts = newCounts();
     lastActivity = Date.now();
     await page.evaluate(() => performance.clearResourceTimings());
     await action();
-    await expect.poll(() => !pending && Date.now() - lastActivity >= 650).toBe(true);
+    await settle();
     const browserTiming = await page.evaluate(() => {
       const entries = performance.getEntriesByType('resource');
       return {
@@ -339,17 +364,23 @@ try {
     await page.getByLabel('Email address', { exact: true }).fill(user.email);
     await page.getByLabel('Password', { exact: true }).fill('fixture password');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+    await expect(home).toBeVisible();
+    redesigned = (await page.locator('.overview-screen').count()) > 0;
   });
   await phase('Stock / first open', async () => {
     await go('Stock');
     await expect(cards).toHaveCount(30);
     await topPhoto();
   });
+  await capture('stock');
   await phase('Stock / one viewport scroll', async () => {
     await page.evaluate(() => window.scrollBy(0, innerHeight));
   });
-  await phase('Sales / first open', () => go('Sales'));
+  await phase('Sales / first open', async () => {
+    await go('Sales');
+    if (redesigned) await expect(page.locator('.sales-row img').first()).toBeVisible();
+  });
+  await capture('sales');
   await phase('Stock / reopen', async () => {
     await go('Stock');
     await topPhoto();
@@ -360,10 +391,47 @@ try {
     await topPhoto();
   });
   await phase('Item details', async () => {
-    await cards.first().locator('.photo-button').click();
+    const cardUrl = await cards.first().locator('img').getAttribute('src');
+    await editFirst();
     await expect(dialog.getByRole('heading', { name: 'Edit item' })).toBeVisible();
+    if (redesigned) {
+      const saved = dialog.locator('.stock-attachment-preview img');
+      await expect
+        .poll(() => saved.evaluateAll((images) => images[0]?.naturalWidth ?? 0))
+        .toBeGreaterThan(0);
+      if (mode === 'hotfix') await expect(saved).toHaveAttribute('src', cardUrl);
+      await capture('stock-attachment');
+    }
     await page.keyboard.press('Escape');
   });
+  if (redesigned) {
+    await go('Sales');
+    await expect(page.locator('.sales-row img').first()).toBeVisible();
+    await settle();
+    await phase('Sale details', async () => {
+      const rowUrl = await page.locator('.sales-row img').first().getAttribute('src');
+      await page.locator('.sales-row-button').first().click();
+      const photo = dialog.locator('.sales-photo img').first();
+      await expect(photo).toBeVisible();
+      if (mode === 'hotfix') await expect(photo).toHaveAttribute('src', rowUrl);
+      await capture('sale-details');
+      await page.keyboard.press('Escape');
+    });
+    await phase('Sale picker', async () => {
+      if (layout === 'mobile') {
+        await go('Add');
+        await dialog.getByRole('button', { name: /^Record Sale/ }).click();
+      } else {
+        await page.getByRole('button', { name: 'Record Sale', exact: true }).click();
+      }
+      await expect(dialog.locator('.picker-item img').first()).toBeVisible();
+      await capture('sale-picker');
+      await page.keyboard.press('Escape');
+    });
+    await go('Stock');
+    await topPhoto();
+    await settle();
+  }
   await phase('Browser focus', async () => {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect.poll(() => counts.dbRequests).toBeGreaterThanOrEqual(8);
@@ -420,7 +488,7 @@ try {
       )
       .not.toBe(oldUrl);
     await topPhoto();
-    await cards.first().locator('.photo-button').click();
+    await editFirst();
     const orientation = Buffer.from(
       'ffe1002245786966000049492a0008000000010012010300010000000600000000000000',
       'hex',
@@ -447,12 +515,12 @@ try {
       .toEqual([880, 1200]);
     expect(uploads.at(-1).bytes.length).toBeLessThan(fixturePhoto.length * 0.2);
     await page.getByLabel('Switch workspace').selectOption(otherWorkspace);
-    await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+    await expect(home).toBeVisible();
     await go('Stock');
     await expect(page.getByRole('img', { name: 'Other coat' })).toBeVisible();
     await expect(page.getByRole('img', { name: 'Fixture coat 01' })).toHaveCount(0);
     await page.getByLabel('Switch workspace').selectOption(workspace);
-    await expect(page.getByRole('heading', { name: 'Your closet, in control.' })).toBeVisible();
+    await expect(home).toBeVisible();
     await go('Stock');
     await topPhoto();
     await expect(page.getByRole('img', { name: 'Other coat' })).toHaveCount(0);
@@ -484,6 +552,7 @@ try {
       {
         mode,
         layout,
+        redesigned,
         inputBytes: fixturePhoto.length,
         uploadedPhotoBytes: original.bytes.length,
         receiptBytes: receipt.length,

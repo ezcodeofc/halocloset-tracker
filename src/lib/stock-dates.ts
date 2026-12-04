@@ -42,8 +42,11 @@ export function addedRange(period: AddedPeriod, custom: AddedRange, now = new Da
 }
 
 export function withinAddedRange(item: Item, range: AddedRange): boolean {
+  return withinStockDateRange(addedDay(item.created_at), range);
+}
+
+export function withinStockDateRange(day: string, range: AddedRange): boolean {
   if (!range.from && !range.to) return true;
-  const day = addedDay(item.created_at);
   return !!day && (!range.from || day >= range.from) && (!range.to || day <= range.to);
 }
 

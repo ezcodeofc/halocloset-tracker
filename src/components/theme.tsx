@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState } from 'react';
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { Check, Monitor, Moon, Sun } from 'lucide-react';
 import { THEME_KEY, type Theme } from '@/lib/theme';
 
 const ThemeContext = createContext<{ theme: Theme; choose: (theme: Theme) => void }>({
@@ -71,11 +71,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 export function ThemeControl() {
   const { theme, choose } = useContext(ThemeContext);
   return (
-    <section className="panel appearance-panel" aria-labelledby="appearance-title">
-      <span className="eyebrow">MAKE IT YOURS</span>
-      <h2 id="appearance-title">Appearance</h2>
-      <p className="muted">Choose a look that feels right for you.</p>
-      <div className="theme-options" role="group" aria-label="Colour theme">
+    <section className="settings-group" aria-labelledby="appearance-title">
+      <h2 id="appearance-title">Colour theme</h2>
+      <div className="settings-sheet" role="group" aria-labelledby="appearance-title">
         {[
           { value: 'light', label: 'Light', icon: Sun },
           { value: 'dark', label: 'Dark', icon: Moon },
@@ -84,15 +82,21 @@ export function ThemeControl() {
           <button
             type="button"
             key={value}
+            className="settings-row"
             aria-pressed={theme === value}
             onClick={() => choose(value as Theme)}
           >
-            <Icon size={21} aria-hidden="true" />
-            {label}
+            <span className="settings-icon">
+              <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
+            </span>
+            <span className="settings-copy">
+              <strong>{label}</strong>
+            </span>
+            {theme === value && <Check className="theme-selected" size={19} aria-hidden="true" />}
           </button>
         ))}
       </div>
-      <p className="form-note">
+      <p className="settings-note">
         System follows your device’s light or dark appearance. Your choice is saved on this browser.
       </p>
     </section>

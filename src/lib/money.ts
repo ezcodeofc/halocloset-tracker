@@ -1,5 +1,5 @@
 import type { Snapshot, SaleLine } from './types';
-import { activeInventory } from './inventory';
+import { activeInventory, unsoldItems } from './inventory';
 export const MAX_PENCE = 100_000_000;
 export function pence(value: string, maximum = MAX_PENCE): number {
   if (!/^\d{1,7}(\.\d{1,2})?$/.test(value.trim()))
@@ -28,102 +28,199 @@ export function gbp(value: number): string {
     (value === 0 ? 0 : value) / 100,
   );
 }
-export function costs(line: SaleLine) {
+export function exactPounds(pence: number) {
+  const absolute = Math.abs(pence);
+  return (
+    (pence < 0 ? '-' : '') +
+    Math.floor(absolute / 100) +
+    '.' +
+    String(absolute % 100).padStart(2, '0')
+  );
+}
+type SellingCosts = Pick<
+  SaleLine,
+  'shipping_pence' | 'fees_pence' | 'packaging_pence' | 'other_pence'
+>;
+export function costs(line: SellingCosts) {
   return line.shipping_pence + line.fees_pence + line.packaging_pence + line.other_pence;
 }
-export function profit(line: SaleLine) {
+export function profit(line: SellingCosts & Pick<SaleLine, 'gross_pence' | 'cost_pence'>) {
   return line.gross_pence - line.cost_pence - costs(line);
 }
 export function taxYear(startYear: number) {
-  return { start: `${startYear}-04-06`, end: `${startYear + 1}-04-05` };
+  return {
+    start: `${String(startYear).padStart(4, '0')}-04-06`,
+    end: `${String(startYear + 1).padStart(4, '0')}-04-05`,
+  };
 }
 export function taxYearFor(date: string) {
   const year = Number(date.slice(0, 4));
-  return date >= `${year}-04-06` ? year : year - 1;
+  return date.slice(5) >= '04-06' ? year : year - 1;
 }
 export function inRange(date: string | null, start: string, end: string) {
   return !!date && date >= start && date <= end;
 }
+export function isCalendarDay(day: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day.startsWith('0000')) return false;
+  const date = new Date(day);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
+}
+
+export function monthIndex(day: string) {
+  return Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
+}
+
+export function calendarMonth(index: number) {
+  const year = String(Math.floor(index / 12)).padStart(4, '0');
+  const month = (index % 12) + 1;
+  const start = `${year}-${String(month).padStart(2, '0')}-01`;
+  const lastDay = new Date(start);
+  lastDay.setUTCMonth(month, 0);
+  return { start, end: lastDay.toISOString().slice(0, 10) };
+}
+
+const monthLabel = new Intl.DateTimeFormat('en-GB', {
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
 export function reportMonths(start: string, end: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || start > end)
-    return [];
-  const first = Number(start.slice(0, 4)) * 12 + Number(start.slice(5, 7)) - 1,
-    last = Number(end.slice(0, 4)) * 12 + Number(end.slice(5, 7)) - 1;
-  return Array.from({ length: Math.min(1200, last - first + 1) }, (_, i) => {
-    const n = first + i,
-      year = Math.floor(n / 12),
-      month = n % 12;
-    const ms = `${year}-${String(month + 1).padStart(2, '0')}-01`,
-      me = `${year}-${String(month + 1).padStart(2, '0')}-${new Date(Date.UTC(year, month + 1, 0)).getUTCDate()}`;
+  if (!isCalendarDay(start) || !isCalendarDay(end) || start > end) return [];
+  const first = monthIndex(start);
+  return Array.from({ length: monthIndex(end) - first + 1 }, (_, i) => {
+    const { start: firstDay, end: lastDay } = calendarMonth(first + i);
     return {
-      key: ms,
-      label: new Date(Date.UTC(year, month, 1)).toLocaleDateString('en-GB', {
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'UTC',
-      }),
-      start: ms > start ? ms : start,
-      end: me < end ? me : end,
+      key: firstDay,
+      label: monthLabel.format(new Date(firstDay)),
+      start: firstDay > start ? firstDay : start,
+      end: lastDay < end ? lastDay : end,
+      partial: firstDay < start || lastDay > end,
     };
   });
 }
-export function totals(data: Snapshot, start = '0000-01-01', end = '9999-12-31') {
-  data = activeInventory(data);
-  const sales = data.sales.filter((s) => inRange(s.sold_on, start, end));
-  const allLines = data.lines.filter((l) => sales.some((s) => s.id === l.sale_id));
-  const reversals = data.lines.filter((l) =>
-    data.sales.some(
-      (s) => s.id === l.sale_id && s.state !== 'completed' && inRange(s.reversed_on, start, end),
-    ),
-  );
-  const lots = data.lots.filter((l) => inRange(l.purchased_on, start, end));
-  const expenses = data.expenses
-    .filter((e) => inRange(e.spent_on, start, end))
-    .reduce((a, e) => a + e.amount_pence, 0);
-  const purchaseSpending = lots.reduce((a, l) => a + l.purchase_pence + l.additional_pence, 0);
-  // Fees are withheld from payouts. Shipping, packaging and other costs are paid on sale date.
-  const sellingPaid = allLines.reduce((a, l) => a + costs(l) - l.fees_pence, 0);
-  const receipts = data.lines
-    .filter((l) => data.sales.some((s) => s.id === l.sale_id && inRange(s.payout_on, start, end)))
-    .reduce((a, l) => a + l.gross_pence - l.fees_pence, 0);
-  const refunds = data.lines
-    .filter((l) =>
-      data.sales.some(
-        (s) => s.id === l.sale_id && s.state === 'refunded' && inRange(s.reversed_on, start, end),
-      ),
-    )
-    .reduce((a, l) => a + l.gross_pence, 0);
-  const stock = data.items.filter((i) => !['sold', 'archived'].includes(i.status));
-  const available = stock.filter((i) => ['in_stock', 'listed', 'returned'].includes(i.status));
+export function emptyFlow() {
   return {
-    gross: allLines.reduce((a, l) => a + l.gross_pence, 0),
-    revenueReversed: reversals.reduce((a, l) => a + l.gross_pence, 0),
-    profit:
-      allLines.reduce((a, l) => a + profit(l), 0) -
-      reversals.reduce((a, l) => a + l.gross_pence - l.cost_pence, 0),
-    sold: allLines.length - reversals.length,
-    available: available.length,
-    stockCost: stock.reduce((a, i) => a + i.cost_pence, 0),
-    archivedCost: data.items
-      .filter((i) => i.status === 'archived')
-      .reduce((a, i) => a + i.cost_pence, 0),
-    purchaseSpending,
-    sellingCosts: allLines.reduce((a, l) => a + costs(l), 0),
-    costOfSales:
-      allLines.reduce((a, l) => a + l.cost_pence, 0) -
-      reversals.reduce((a, l) => a + l.cost_pence, 0),
-    expenses,
-    invested: purchaseSpending + sellingPaid + expenses,
-    receipts,
-    refunds,
-    recovered: receipts - refunds,
-    cash: receipts - refunds - purchaseSpending - sellingPaid - expenses,
-    unpaid: data.lines
-      .filter((l) =>
-        data.sales.some((s) => s.id === l.sale_id && s.state === 'completed' && !s.payout_on),
-      )
-      .reduce((a, l) => a + l.gross_pence - l.fees_pence, 0),
+    gross: 0,
+    revenueReversed: 0,
+    sold: 0,
+    purchaseSpending: 0,
+    sellingCosts: 0,
+    sellingPaid: 0,
+    costOfSales: 0,
+    expenses: 0,
+    receipts: 0,
+    refunds: 0,
   };
+}
+
+type Flow = ReturnType<typeof emptyFlow>;
+
+export function summarizeFlow({ sellingPaid, ...flow }: Flow) {
+  const invested = flow.purchaseSpending + sellingPaid + flow.expenses;
+  const recovered = flow.receipts - flow.refunds;
+  return {
+    ...flow,
+    profit: flow.gross - flow.revenueReversed - flow.costOfSales - flow.sellingCosts,
+    invested,
+    recovered,
+    cash: recovered - invested,
+  };
+}
+
+function flowFor<Key>(groups: Map<Key, Flow>, key: Key) {
+  const existing = groups.get(key);
+  if (existing) return existing;
+  const flow = emptyFlow();
+  groups.set(key, flow);
+  return flow;
+}
+
+// Apply each dated entry to the period and, for Reports, to its month and sale channel.
+export function account(
+  snapshot: Snapshot,
+  start = '0000-01-01',
+  end = '9999-12-31',
+  monthFor?: (day: string) => string,
+) {
+  const data = activeInventory(snapshot);
+  const sales = new Map(data.sales.map((sale) => [sale.id, sale]));
+  const period = emptyFlow();
+  const months = new Map<string, Flow>();
+  const platforms = new Map<string | null, Flow>();
+  let unpaid = 0;
+  let hasActivity = false;
+
+  function book(day: string | null, apply: (flow: Flow) => void, channel?: string | null) {
+    if (!day || !inRange(day, start, end)) return;
+    hasActivity = true;
+    apply(period);
+    if (!monthFor) return;
+    apply(flowFor(months, monthFor(day)));
+    if (channel !== undefined) apply(flowFor(platforms, channel));
+  }
+
+  for (const lot of data.lots)
+    book(lot.purchased_on, (flow) => {
+      flow.purchaseSpending += lot.purchase_pence + lot.additional_pence;
+    });
+  for (const expense of data.expenses)
+    book(expense.spent_on, (flow) => {
+      flow.expenses += expense.amount_pence;
+    });
+  for (const line of data.lines) {
+    const sale = sales.get(line.sale_id);
+    if (!sale) continue;
+    const channel = sale.channel?.trim() ? sale.channel : null;
+    const direct = costs(line);
+    const payout = line.gross_pence - line.fees_pence;
+    book(
+      sale.sold_on,
+      (flow) => {
+        flow.gross += line.gross_pence;
+        flow.costOfSales += line.cost_pence;
+        flow.sellingCosts += direct;
+        flow.sellingPaid += direct - line.fees_pence;
+        flow.sold++;
+      },
+      channel,
+    );
+    if (sale.state !== 'completed') {
+      book(
+        sale.reversed_on,
+        (flow) => {
+          flow.revenueReversed += line.gross_pence;
+          flow.costOfSales -= line.cost_pence;
+          flow.sold--;
+          if (sale.state === 'refunded') flow.refunds += line.gross_pence;
+        },
+        channel,
+      );
+    }
+    book(sale.payout_on, (flow) => {
+      flow.receipts += payout;
+    });
+    if (sale.state === 'completed' && !sale.payout_on) unpaid += payout;
+  }
+
+  const stock = unsoldItems(data.items);
+  return {
+    figures: {
+      ...summarizeFlow(period),
+      available: stock.filter((i) => ['in_stock', 'listed', 'returned'].includes(i.status)).length,
+      stockCost: stock.reduce((sum, item) => sum + item.cost_pence, 0),
+      archivedCost: data.items
+        .filter((item) => item.status === 'archived')
+        .reduce((sum, item) => sum + item.cost_pence, 0),
+      unpaid,
+    },
+    months,
+    platforms,
+    hasActivity,
+  };
+}
+
+export function totals(data: Snapshot, start?: string, end?: string) {
+  return account(data, start, end).figures;
 }
 export function csv(headers: string[], rows: (string | number | null)[][]): string {
   const cell = (x: string | number | null) => {

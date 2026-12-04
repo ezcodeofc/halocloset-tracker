@@ -17,6 +17,18 @@ npm run dev
 
 Open `http://localhost:3000` and choose **Explore the local demo** to work with browser-local data. Demo development works without a Supabase account or `.env.local`.
 
+### HaloCloset 2.0 design preview
+
+With `npm run dev` running, open [the design preview](http://localhost:3000/design-preview). The account button opens the sample scenarios. The sun and moon switch the preview theme. The preview uses its own synthetic records, and sample edits reset on refresh or when switching scenarios. It returns a 404 in production builds.
+
+See the [Phase 2 design review](docs/phase-2-design-preview.md) for the tracker audit and design system, and the [Phase 2.1 review](docs/phase-2.1-financial-clarity.md) for the proposed financial labels and feature-preservation checklist.
+
+See the [Phase 3 Home review](docs/phase-3-home.md) for the actual dashboard, reconciliation and test coverage.
+
+See the [Phase 4A Stock review](docs/phase-4a-stock.md) for Stock and Add Stock, workflow preservation and financial reconciliation.
+
+See the [Phase 4B Sales review](docs/phase-4b-sales.md) for the Sales workspace and the sale, correction, payout and reversal workflows.
+
 ### Optional development Supabase project
 
 Copy `.env.example` to `.env.local` with `cp .env.example .env.local` on macOS or Linux, or `Copy-Item .env.example .env.local` in PowerShell. Enter the URL and publishable key from a dedicated development Supabase project. Obtain credentials directly from its dashboard on the new device, or retrieve them from your password manager. Keep administrative credentials, service-role keys and database passwords in the password manager. The browser receives `NEXT_PUBLIC_` values and the app only needs the publishable client key.
@@ -37,10 +49,10 @@ From the repository root, with production credentials absent from your shell and
 npm run typecheck
 npm run format:check
 npm test
-npm run build
+npm run build -- --webpack
 ```
 
-`npm test` runs Vitest, including an in-memory PostgreSQL suite that exercises the checked-in SQL with fixtures. The project uses TypeScript and Prettier checks and has no separate lint script.
+`npm test` runs Vitest, including an in-memory PostgreSQL suite that exercises the checked-in SQL with fixtures. The project uses TypeScript and Prettier checks and has no separate lint script. The supported production-mode check uses Webpack.
 
 For the full browser suite, start from a clean test shell and stop any server on port 3000. Use the settings below so the auth specs can intercept fake Supabase requests and the demo specs can use synthetic browser-local records.
 
@@ -63,20 +75,32 @@ For multi-session sale-price tests, initialise a disposable PostgreSQL 17 or 18 
 
 ## Work across devices
 
+Fetch from the private canonical repository. Start from the latest approved checkpoint on `feature/halocloset-2.0` and verify its commit before branching.
+
 ```sh
-git switch main
+git switch feature/halocloset-2.0
 git pull --ff-only
-git switch -c your-change
+git switch -c ezcodeofc/your-change
 # After editing, review the changes and stage each intended file.
 git status --short
 git add path/to/changed-file
 git diff --cached
 git commit -m "Describe the change"
-git push -u origin your-change
+git push -u origin ezcodeofc/your-change
 ```
 
-Open a pull request into `main`. Review the complete diff and test results before merging. Check for environment files, real records or media, generated output and deployment settings. Use a secret scanner such as `gitleaks git . --redact` when reviewing history to publish. Authenticate on each computer separately, fetch branches from GitHub, and continue work from the same remote branch. Keep the original working repository and backup history outside the GitHub clone.
+Open a draft PR into `feature/halocloset-2.0` after the initial push. Continue related refinements in the same branch and PR. Describe scope, validation, limitations, financial and security implications, and migration, dependency and configuration status. Include checkpoint updates in the reviewed PR wherever practical. Review the full diff and check for environment files, real records or media, generated output and deployment settings before publishing. The [PR workflow](.github/workflows/pr-validation.yml) checks dependency installation, types, formatting, Vitest, isolated PostgreSQL concurrency, the production build and secrets. Run browser acceptance locally as the change warrants.
+
+Obtain explicit user approval before merging and select **Create a merge commit** on GitHub. Preserve the approved ancestry and merged PR as the permanent review record. Direct implementation pushes to the feature branch, squash merges, rebases, force pushes and history rewrites are prohibited.
+
+After the merge, fetch and fast-forward your local feature branch. Compare its tree with the reviewed source, verify the reviewed head is an ancestor, and preserve local evidence outside Git. Check `git worktree list --porcelain`, worktree status and both local and remote tips for dependent checkouts or unmerged work. Once those checks pass, delete the merged temporary branch with `git branch -d` and remove its remote branch. Authenticate on each device and resume work from the existing remote review branch when needed. Keep original local history and backups outside the GitHub clone.
+
+Open a consolidated release PR from the approved feature branch into protected `main`. Branch production hotfixes from protected `main`, then integrate the reviewed hotfix into the feature branch through a separate PR.
 
 ## Prepare an explicitly approved production release
 
-Keep the Vercel project disconnected from Git and deploy manually after explicit approval. A merge updates the canonical source. For a release, record the exact reviewed commit and intended Vercel and Supabase targets. Run the validation suite, review any schema and compatibility changes in isolation, and agree on verification and rollback before requesting approval. Include any database migration and promotion in that approval. After an approved release, record the deployed version and run the agreed smoke checks.
+Keep the Vercel project disconnected from Git for the first HaloCloset 2.0 release. Obtain separate explicit approvals for the protected `main` merge and the manual production release. Record the exact reviewed commit and intended Vercel and Supabase targets, validate any schema and compatibility changes in isolation, and agree on verification and rollback. Include any migration, promotion or live-data verification in the exact authorised scope.
+
+Verify the merged source tree and stage its Git archive outside any unrelated checkout. Record and verify the archive SHA-256, supported build, deployment provenance and agreed rollback target. Run the authorised post-deploy smoke checks and record the release checkpoint. Keep archive and release evidence outside Git. [Phase 7A release sequence and acceptance](docs/phase-7a-readiness.md)
+
+After the first controlled release, the intended workflow is automatic Vercel production deployment from an approved merge into protected `main`, with unnecessary preview deployments disabled. Enable it only after separate approval for the integration change.

@@ -3,6 +3,7 @@ import {
   Fragment as ReactFragment,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -14,14 +15,12 @@ import {
   Shirt,
   Package,
   ShoppingBag,
-  ChartNoAxesCombined,
   Settings,
   Plus,
   Search,
   ChevronDown,
   LogOut,
   Download,
-  Wallet,
   Sparkles,
   Check,
   MoreHorizontal,
@@ -35,26 +34,32 @@ import { activeInventory } from '@/lib/inventory';
 import { readDemoFile, clearDemoFiles } from '@/lib/demo-files';
 import { PhotoUrls } from '@/lib/photo-urls';
 import type { Snapshot, Workspace, Lot } from '@/lib/types';
+import { gbp, totals, profit, taxYearFor } from '@/lib/money';
+import { financialFigures } from '@/lib/overview';
+import { addedDay } from '@/lib/stock-dates';
 import {
-  gbp,
-  totals,
-  profit,
-  costs,
-  csv,
-  taxYear,
-  taxYearFor,
-  inRange,
-  reportMonths,
-} from '@/lib/money';
-import RecordForm, { type FormKind, labelStatus, today } from './forms';
-import { ItemPhoto, Chart, PhotoUrlContext } from './visuals';
+  hasCompletePurchaseRecords,
+  hasCompleteSaleRecords,
+  type ReportPeriod,
+} from '@/lib/reporting';
+import RecordForm, { type FormKind, labelStatus } from './forms';
+import { ItemPhoto, PhotoUrlContext } from './visuals';
+import Reports from './reports';
+import SelfAssessment from './self-assessment';
 import Home from './home';
 import Stock from './stock';
-import { AddChoice, SaleChoice, CashPosition, itemName } from './simple-ui';
+import { AddChoice, SaleChoice, itemName } from './simple-ui';
+import Sales, { SaleDetails, awaitingPayout, type SalesView } from './sales';
 import { ThemeControl } from './theme';
 import { PasswordSettings, SignIn } from './auth';
-type Tab =
-  'overview' | 'inventory' | 'bundles' | 'sales' | 'reports' | 'settings' | 'more' | 'expenses';
+import {
+  AccountSettings,
+  Expenses,
+  More,
+  WorkspaceSettings,
+  type MoreDestination,
+} from './secondary';
+type Tab = 'overview' | 'inventory' | 'sales' | 'more' | MoreDestination;
 const nav = [
   { id: 'overview', label: 'Home', icon: LayoutDashboard },
   { id: 'inventory', label: 'Stock', icon: Shirt },
@@ -62,14 +67,17 @@ const nav = [
   { id: 'more', label: 'More', icon: MoreHorizontal },
 ] as const;
 const pageTitles: Record<Tab, string> = {
-  overview: 'Your closet, in control.',
-  inventory: 'Your stock',
-  sales: 'Your sales',
-  more: 'A little more',
+  overview: 'Overview',
+  inventory: 'Stock',
+  sales: 'Sales',
+  more: 'More',
   bundles: 'Purchases & bundles',
   reports: 'Reports',
+  'self-assessment': 'Self Assessment',
   expenses: 'Expenses',
   settings: 'Workspace settings',
+  appearance: 'Appearance',
+  account: 'Account & security',
 };
 function Wordmark() {
   return (
@@ -106,38 +114,6 @@ function Empty({
       )}
     </div>
   );
-}
-function Stat({
-  label,
-  value,
-  detail,
-  icon,
-  accent = false,
-}: {
-  label: string;
-  value: string;
-  detail: string;
-  icon: React.ReactNode;
-  accent?: boolean;
-}) {
-  return (
-    <article className={`stat ${accent ? 'accent' : ''}`}>
-      <div className="stat-label">
-        {label}
-        <span>{icon}</span>
-      </div>
-      <strong>{value}</strong>
-      <small>{detail}</small>
-    </article>
-  );
-}
-function download(name: string, content: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8;' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
 }
 function authSessionId(token?: string): string | undefined {
   try {
@@ -188,27 +164,44 @@ export default function Tracker() {
     [workspaces, setWorkspaces] = useState<Workspace[]>([]),
     [tab, setTab] = useState<Tab>('overview'),
     [form, setForm] = useState<FormKind | null>(null),
-    [quick, setQuick] = useState<'add' | 'sale' | null>(null),
+    [quick, setQuick] = useState<'add' | 'addMenu' | 'sale' | null>(null),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false),
     [email, setEmail] = useState(''),
     [search, setSearch] = useState(''),
-    [payoutFilter, setPayoutFilter] = useState<'awaiting' | 'all'>('awaiting'),
-    [year, setYear] = useState(Number(today().slice(0, 4))),
-    [start, setStart] = useState(`${today().slice(0, 4)}-01-01`),
-    [end, setEnd] = useState(today().slice(0, 4) + '-12-31'),
+    [payoutFilter, setPayoutFilter] = useState<SalesView>('awaiting'),
+    [saleId, setSaleId] = useState<string | null>(null),
+    [reportPeriod, setReportPeriod] = useState<ReportPeriod>('last-6'),
+    [reportEntry, setReportEntry] = useState<'dates' | 'cash' | null>(null),
     [invitations, setInvitations] = useState<{ id: string; workspace_id: string }[]>([]),
     [activeLot, setActiveLot] = useState<Lot | null>(null);
-  const data = records ? activeInventory(records) : null;
+  const data = useMemo(() => (records ? activeInventory(records) : null), [records]);
   const sessionVersion = useRef(0);
   const demoActive = useRef(false);
   const activeUser = useRef<string | null>(null);
   const activeAuthSession = useRef<string | undefined>(undefined);
   const activeWorkspace = useRef<string | undefined>(undefined);
+  const requestedWorkspace = useRef<string | null>(null);
+  const [workspaceSwitch, setWorkspaceSwitch] = useState<{ id: string; error?: string } | null>(
+    null,
+  );
+  const [passwordDestination, setPasswordDestination] = useState(false);
+  const workspaceId = data?.workspace.id;
+  const moreDestination =
+    tab !== 'overview' && tab !== 'inventory' && tab !== 'sales' && tab !== 'more';
+  const secondaryScreen =
+    tab === 'more' || (moreDestination && tab !== 'reports' && tab !== 'bundles');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const sale = data?.sales.find((record) => record.id === saleId);
+  useEffect(() => {
+    if (mode !== 'app' || !workspaceId) return;
+    if (tab === 'overview' || tab === 'sales' || tab === 'more' || moreDestination)
+      window.scrollTo(0, 0);
+    if (tab === 'more' || moreDestination) heading.current?.focus({ preventScroll: true });
+  }, [mode, tab, workspaceId, moreDestination]);
   const photoAccess = useRef<{ role: Workspace['role']; urls: PhotoUrls } | null>(null);
   const [photoUrls, setPhotoUrls] = useState<PhotoUrls | null>(null);
-  const [passwordDestination, setPasswordDestination] = useState(false);
   const setPhotoWorkspace = useCallback((workspace?: Workspace) => {
     const current = photoAccess.current;
     if (current?.urls.workspace === workspace?.id && current?.role === workspace?.role) return;
@@ -229,11 +222,15 @@ export default function Tracker() {
     setPhotoWorkspace();
     activeUser.current = null;
     activeWorkspace.current = undefined;
+    requestedWorkspace.current = null;
+    setWorkspaceSwitch(null);
+    setBusy(false);
     setData(null);
     setWorkspaces([]);
     setInvitations([]);
     setEmail('');
     setForm(null);
+    setSaleId(null);
     setQuick(null);
     setActiveLot(null);
     setSearch('');
@@ -267,6 +264,7 @@ export default function Tracker() {
         activeWorkspace.current = undefined;
         setData(null);
         setForm(null);
+        setSaleId(null);
         setQuick(null);
         setActiveLot(null);
         setTab('overview');
@@ -286,6 +284,7 @@ export default function Tracker() {
       ) {
         setPhotoWorkspace();
         setForm(null);
+        setSaleId(null);
         setQuick(null);
         setActiveLot(null);
         if (workspace?.id !== current.urls.workspace) {
@@ -304,11 +303,33 @@ export default function Tracker() {
       if (version !== sessionVersion.current || demoActive.current) return;
       setInvitations(inv ?? []);
       if (workspace) {
-        const next = await loadSnapshot(workspace);
+        const switching =
+          activeWorkspace.current !== undefined && workspace.id !== activeWorkspace.current;
+        if (switching) {
+          requestedWorkspace.current = workspace.id;
+          setWorkspaceSwitch({ id: workspace.id });
+        }
+        let next: Snapshot;
+        try {
+          next = await loadSnapshot(workspace);
+        } catch (error) {
+          if (!switching) throw error;
+          if (version === sessionVersion.current)
+            setWorkspaceSwitch({
+              id: workspace.id,
+              error: error instanceof Error ? error.message : 'Workspace could not load.',
+            });
+          return;
+        }
         if (version !== sessionVersion.current || demoActive.current) return;
         activeWorkspace.current = workspace.id;
         setPhotoWorkspace(workspace);
         setData(next);
+        if (switching) {
+          requestedWorkspace.current = null;
+          setWorkspaceSwitch(null);
+          setTab('overview');
+        }
         setMode('app');
       } else {
         setData(null);
@@ -359,7 +380,7 @@ export default function Tracker() {
       }
     });
     const focus = () => {
-      if (!demoActive.current)
+      if (!demoActive.current && !requestedWorkspace.current)
         void init().catch((e) => {
           clearSession();
           setError(e.message);
@@ -430,8 +451,10 @@ export default function Tracker() {
           )
         : undefined;
     if (newLine) {
+      const recordedSale = next.sales.find((record) => record.id === newLine.sale_id);
       setTab('sales');
-      setPayoutFilter('awaiting');
+      setSearch('');
+      setPayoutFilter(recordedSale && awaitingPayout(recordedSale) ? 'awaiting' : 'all');
     }
     setNotice(
       newLine
@@ -442,7 +465,15 @@ export default function Tracker() {
             ? form?.kind === 'bundle'
               ? 'Bundle saved. Your items are ready to edit.'
               : 'Item saved.'
-            : 'Saved. You’re up to date.',
+            : action === 'sale_price'
+              ? 'Sale price updated.'
+              : action === 'payout'
+                ? 'Payout recorded.'
+                : action === 'reverse' && form?.kind === 'reverse'
+                  ? form.sale.payout_on
+                    ? 'Refund recorded. Stock is available to resell.'
+                    : 'Sale cancelled. Stock is available to resell.'
+                  : 'Saved. You’re up to date.',
     );
   }
   async function createWorkspace(e: FormEvent<HTMLFormElement>) {
@@ -479,24 +510,35 @@ export default function Tracker() {
   }
   async function changeWorkspace(id: string) {
     const version = ++sessionVersion.current;
+    requestedWorkspace.current = id;
+    setWorkspaceSwitch({ id });
     setBusy(true);
+    setError('');
+    setNotice('');
     setPhotoWorkspace();
     setForm(null);
+    setSaleId(null);
     setQuick(null);
     setActiveLot(null);
     try {
-      const w = workspaces.find((w) => w.id === id)!;
+      const w = workspaces.find((w) => w.id === id);
+      if (!w) throw new Error('That workspace is unavailable.');
       const next = await loadSnapshot(w);
       if (version !== sessionVersion.current) return;
       setData(next);
       activeWorkspace.current = w.id;
       setPhotoWorkspace(w);
-      setTab('overview');
+      go('overview');
+      requestedWorkspace.current = null;
+      setWorkspaceSwitch(null);
     } catch (e) {
-      if (version === sessionVersion.current && data) setPhotoWorkspace(data.workspace);
-      setError(e instanceof Error ? e.message : 'Workspace could not load.');
+      if (version === sessionVersion.current)
+        setWorkspaceSwitch({
+          id,
+          error: e instanceof Error ? e.message : 'Workspace could not load.',
+        });
     } finally {
-      setBusy(false);
+      if (version === sessionVersion.current) setBusy(false);
     }
   }
   async function signOut() {
@@ -522,11 +564,26 @@ export default function Tracker() {
       setBusy(false);
     }
   }
+  function reloadWorkspace(id: string) {
+    if (demo) window.location.reload();
+    else void changeWorkspace(id);
+  }
   function go(t: Tab) {
     setTab(t);
+    setSaleId(null);
+    setReportEntry(null);
+    if (t === 'reports') setReportPeriod('last-6');
     if (t === 'sales') setPayoutFilter('awaiting');
     setSearch('');
     setActiveLot(null);
+  }
+  function openReports(period: ReportPeriod, entry: 'dates' | 'cash' | null = null) {
+    go('reports');
+    setReportPeriod(period);
+    setReportEntry(entry);
+  }
+  function openTaxReports() {
+    openReports(`tax:${taxYearFor(addedDay(new Date().toISOString()))}`);
   }
   function resetDemo(sample: boolean) {
     try {
@@ -553,6 +610,38 @@ export default function Tracker() {
       ))}
     </div>
   );
+  if (workspaceSwitch)
+    return (
+      <main className="auth-page">
+        <Wordmark />
+        <h1>{workspaceSwitch.error ? 'Workspace unavailable' : 'Switching workspace'}</h1>
+        {workspaceSwitch.error ? (
+          <>
+            <p role="alert">{workspaceSwitch.error}</p>
+            <button className="primary" onClick={() => void changeWorkspace(workspaceSwitch.id)}>
+              Retry
+            </button>
+            {workspaces.some((workspace) => workspace.id === activeWorkspace.current) ? (
+              <button
+                className="secondary"
+                onClick={() => {
+                  requestedWorkspace.current = null;
+                  setWorkspaceSwitch(null);
+                }}
+              >
+                Return to previous workspace
+              </button>
+            ) : (
+              <button className="secondary" onClick={() => void signOut()}>
+                Sign out
+              </button>
+            )}
+          </>
+        ) : (
+          <p role="status">Loading the selected workspace…</p>
+        )}
+      </main>
+    );
   if (mode === 'loading')
     return (
       <main className="auth-page">
@@ -679,166 +768,18 @@ export default function Tracker() {
       </main>
     );
   const t = totals(data);
-  const recent = [...data.sales].sort(
-    (a, b) => b.sold_on.localeCompare(a.sold_on) || b.created_at.localeCompare(a.created_at),
-  );
-  // Match record_payout eligibility; cancelled sales also have no payout date.
-  const payoutSales =
-    payoutFilter === 'all'
-      ? recent
-      : recent.filter((sale) => sale.state === 'completed' && sale.payout_on === null);
-  const visibleSales = payoutSales.filter((s) => {
-    if (tab !== 'sales') return false;
-    if (!search) return true;
-    const names = data.lines
-      .filter((l) => l.sale_id === s.id)
-      .map((l) => data.items.find((i) => i.id === l.item_id)?.title)
-      .join(' ');
-    return `${names} ${s.channel} ${s.reference}`.toLowerCase().includes(search.toLowerCase());
-  });
-  const report = totals(data, start, end);
+  const reportError =
+    tab === 'reports' && !busy && records
+      ? !hasCompletePurchaseRecords(records)
+        ? 'Some purchase records could not be loaded.'
+        : !hasCompleteSaleRecords(data)
+          ? 'Some sale records could not be loaded.'
+          : null
+      : null;
+  const reportsAvailable = tab === 'reports' && !busy && !reportError;
   const purchaseCards = data.lots.filter((l) =>
     l.title.toLowerCase().includes(search.toLowerCase()),
   );
-  function exportCSV(kind: 'items' | 'purchases' | 'sales' | 'expenses') {
-    if (start > end) {
-      setError('Start date must be on or before end date.');
-      return;
-    }
-    let content = '';
-    const pounds = (n: number) => (n / 100).toFixed(2);
-    if (kind === 'items')
-      content = csv(
-        [
-          'item_id',
-          'title',
-          'brand',
-          'category',
-          'size',
-          'sku',
-          'status',
-          'lot_id',
-          'purchase_date',
-          'source',
-          'allocated_cost_gbp',
-          'intended_listing_gbp',
-          'notes',
-        ],
-        data!.items
-          .filter((i) =>
-            inRange(data!.lots.find((l) => l.id === i.lot_id)!.purchased_on, start, end),
-          )
-          .map((i) => {
-            const l = data!.lots.find((l) => l.id === i.lot_id)!;
-            return [
-              i.id,
-              i.title,
-              i.brand,
-              i.category,
-              i.size,
-              i.sku,
-              i.status,
-              i.lot_id,
-              l.purchased_on,
-              l.source,
-              pounds(i.cost_pence),
-              i.listing_pence === null ? null : pounds(i.listing_pence),
-              i.notes,
-            ];
-          }),
-      );
-    if (kind === 'purchases')
-      content = csv(
-        [
-          'lot_id',
-          'title',
-          'purchased_on',
-          'source',
-          'purchase_gbp',
-          'acquisition_gbp',
-          'total_gbp',
-          'item_count',
-        ],
-        data!.lots
-          .filter((l) => inRange(l.purchased_on, start, end))
-          .map((l) => [
-            l.id,
-            l.title,
-            l.purchased_on,
-            l.source,
-            pounds(l.purchase_pence),
-            pounds(l.additional_pence),
-            pounds(l.purchase_pence + l.additional_pence),
-            data!.items.filter((i) => i.lot_id === l.id).length,
-          ]),
-      );
-    if (kind === 'sales')
-      content = csv(
-        [
-          'sale_id',
-          'item_id',
-          'item_title',
-          'sold_on',
-          'payout_on',
-          'channel',
-          'reference',
-          'state',
-          'reversed_on',
-          'gross_gbp',
-          'cost_basis_gbp',
-          'shipping_gbp',
-          'fees_gbp',
-          'packaging_gbp',
-          'other_gbp',
-          'original_item_profit_gbp',
-          'net_payout_gbp',
-          'full_refund_gbp',
-          'notes',
-        ],
-        data!.lines
-          .filter((l) => {
-            const s = data!.sales.find((s) => s.id === l.sale_id)!;
-            return (
-              inRange(s.sold_on, start, end) ||
-              inRange(s.payout_on, start, end) ||
-              inRange(s.reversed_on, start, end)
-            );
-          })
-          .map((l) => {
-            const s = data!.sales.find((s) => s.id === l.sale_id)!;
-            return [
-              s.id,
-              l.item_id,
-              data!.items.find((i) => i.id === l.item_id)!.title,
-              s.sold_on,
-              s.payout_on,
-              s.channel,
-              s.reference,
-              s.state,
-              s.reversed_on,
-              pounds(l.gross_pence),
-              pounds(l.cost_pence),
-              pounds(l.shipping_pence),
-              pounds(l.fees_pence),
-              pounds(l.packaging_pence),
-              pounds(l.other_pence),
-              pounds(profit(l)),
-              s.payout_on ? pounds(l.gross_pence - l.fees_pence) : null,
-              s.state === 'refunded' ? pounds(l.gross_pence) : null,
-              s.notes,
-            ];
-          }),
-      );
-    if (kind === 'expenses')
-      content = csv(
-        ['expense_id', 'title', 'paid_on', 'amount_gbp', 'notes'],
-        data!.expenses
-          .filter((e) => inRange(e.spent_on, start, end))
-          .map((e) => [e.id, e.title, e.spent_on, pounds(e.amount_pence), e.notes]),
-      );
-    download(`halocloset-${demo ? 'DEMO-' : ''}${kind}-${start}-${end}.csv`, content);
-    setNotice(`${labelStatus(kind)} export downloaded.`);
-  }
   function lotData(lot: Lot) {
     const items = data!.items.filter((i) => i.lot_id === lot.id),
       ids = new Set(items.map((i) => i.id)),
@@ -854,7 +795,9 @@ export default function Tracker() {
     return { items, t: totals(subset) };
   }
   const shell = (
-    <div className="app-shell">
+    <div
+      className={`app-shell${tab === 'overview' ? ' overview-screen' : ''}${tab === 'inventory' || tab === 'bundles' ? ' inventory-screen' : ''}${tab === 'sales' ? ' sales-screen' : ''}${secondaryScreen ? ' secondary-screen' : ''}${tab === 'more' ? ' more-screen' : ''}`}
+    >
       <aside className="sidebar">
         <Wordmark />
         <div className="workspace-switch">
@@ -882,12 +825,7 @@ export default function Tracker() {
             <button
               key={n.id}
               onClick={() => go(n.id)}
-              className={
-                tab === n.id ||
-                (n.id === 'more' && ['bundles', 'reports', 'expenses', 'settings'].includes(tab))
-                  ? 'active'
-                  : ''
-              }
+              className={tab === n.id || (n.id === 'more' && moreDestination) ? 'active' : ''}
               aria-current={tab === n.id ? 'page' : undefined}
             >
               <n.icon size={19} strokeWidth={1.6} />
@@ -950,16 +888,26 @@ export default function Tracker() {
           </div>
         )}
         <main className="content" id="main-content">
-          {['bundles', 'reports', 'expenses', 'settings'].includes(tab) && (
+          {moreDestination && (
             <button className="text-link back-link" onClick={() => go('more')}>
               <ArrowLeft size={18} />
               More
             </button>
           )}
-          <div className="page-heading simple-heading">
+          <div
+            className={`page-heading simple-heading${tab === 'inventory' ? ' stock-heading' : tab === 'sales' ? ' sales-heading' : ''}`}
+          >
             <div>
-              <div className="eyebrow">HALOCLOSET TRACKER</div>
-              <h1>{pageTitles[tab]}</h1>
+              {tab !== 'sales' && tab !== 'reports' && !secondaryScreen && (
+                <div className="eyebrow">HALOCLOSET TRACKER</div>
+              )}
+              <h1 ref={heading} tabIndex={tab === 'more' || moreDestination ? -1 : undefined}>
+                {pageTitles[tab]}
+              </h1>
+              {tab === 'overview' && <p>Your business at a glance.</p>}
+              {tab === 'self-assessment' && (
+                <p>Review your recorded income and costs for your tax return.</p>
+              )}
             </div>
             {tab === 'inventory' && (
               <button className="primary" onClick={() => setQuick('add')}>
@@ -968,7 +916,13 @@ export default function Tracker() {
               </button>
             )}
             {tab === 'sales' && (
-              <button className="primary" onClick={() => setQuick('sale')}>
+              <button
+                className="primary"
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setQuick('sale');
+                }}
+              >
                 <Plus size={19} />
                 Record Sale
               </button>
@@ -979,8 +933,28 @@ export default function Tracker() {
                 Add Bundle
               </button>
             )}
-            {['expenses', 'reports'].includes(tab) && (
-              <button className="primary" onClick={() => openForm({ kind: 'expense' })}>
+            {reportsAvailable && (
+              <button
+                className="secondary"
+                type="button"
+                onClick={() => {
+                  const exports = document.getElementById('report-exports-title');
+                  exports?.scrollIntoView({ block: 'start' });
+                  exports?.focus({ preventScroll: true });
+                }}
+              >
+                <Download size={17} aria-hidden="true" />
+                Export
+              </button>
+            )}
+            {tab === 'expenses' && (
+              <button
+                className="primary"
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  openForm({ kind: 'expense' });
+                }}
+              >
                 <Plus size={19} />
                 Add expense
               </button>
@@ -1001,6 +975,7 @@ export default function Tracker() {
           )}
           {tab === 'overview' && (
             <Home
+              key={data.workspace.id}
               data={data}
               add={() => setQuick('add')}
               sell={() => setQuick('sale')}
@@ -1012,13 +987,18 @@ export default function Tracker() {
                 setActiveLot(lot);
               }}
               expenses={() => go('expenses')}
+              history={() => openReports('month')}
+              annualReports={openTaxReports}
+              retry={() => reloadWorkspace(data.workspace.id)}
             />
           )}
           {tab === 'inventory' && (
             <Stock
               data={data}
               demo={demo}
-              add={() => setQuick('add')}
+              purchases={() => go('bundles')}
+              available={t.available}
+              stockCost={t.stockCost}
               edit={(item) => openForm({ kind: 'edit', item })}
               sell={(item) => openForm({ kind: 'sale', item })}
             />
@@ -1031,11 +1011,13 @@ export default function Tracker() {
                     <ArrowLeft size={16} /> All purchases
                   </button>
                   <section className="panel lot-detail">
-                    <div className="panel-heading">
+                    <div className="panel-heading lot-detail-heading">
                       <div>
                         <h2>{activeLot.title}</h2>
                         <p>
-                          {activeLot.purchased_on} · {activeLot.source || 'Source not recorded'}
+                          Purchased{' '}
+                          <time dateTime={activeLot.purchased_on}>{activeLot.purchased_on}</time> ·{' '}
+                          {activeLot.source || 'Source not recorded'}
                         </p>
                       </div>
                       <button
@@ -1045,21 +1027,53 @@ export default function Tracker() {
                         Edit allocations
                       </button>
                     </div>
-                    <div className="attachment-links">
-                      <FileLink path={activeLot.photo_path} demo={demo} label="Bundle photo" />
-                      <FileLink path={activeLot.receipt_path} demo={demo} label="Receipt" />
-                    </div>
-                    <p className="form-note">
-                      Original expenditure{' '}
-                      {gbp(activeLot.purchase_pence + activeLot.additional_pence)} = purchase{' '}
-                      {gbp(activeLot.purchase_pence)} + acquisition{' '}
-                      {gbp(activeLot.additional_pence)}.
-                    </p>
+                    <dl className="lot-cost-summary">
+                      <div>
+                        <dt>Original expenditure</dt>
+                        <dd>{gbp(activeLot.purchase_pence + activeLot.additional_pence)}</dd>
+                      </div>
+                      <div>
+                        <dt>Purchase price</dt>
+                        <dd>{gbp(activeLot.purchase_pence)}</dd>
+                      </div>
+                      <div>
+                        <dt>Extra buying costs</dt>
+                        <dd>{gbp(activeLot.additional_pence)}</dd>
+                      </div>
+                    </dl>
+                    {(activeLot.photo_path || activeLot.receipt_path) && (
+                      <section className="lot-attachments" aria-label="Purchase attachments">
+                        <h3>Attachments</h3>
+                        <div className="attachment-links">
+                          <FileLink path={activeLot.photo_path} demo={demo} label="Bundle photo" />
+                          <FileLink path={activeLot.receipt_path} demo={demo} label="Receipt" />
+                        </div>
+                      </section>
+                    )}
+                    <section className="lot-items" aria-label="Items and allocated costs">
+                      <h3>Items and allocated costs</h3>
+                      {lotData(activeLot).items.map((i) => (
+                        <div className="lot-item" key={i.id}>
+                          <span>
+                            <strong>{itemName(i, activeLot)}</strong>
+                            <small>
+                              {labelStatus(i.status)} · Allocated {gbp(i.cost_pence)}
+                            </small>
+                          </span>
+                          <button
+                            className="text-link"
+                            onClick={() => openForm({ kind: 'edit', item: i })}
+                          >
+                            Edit item <ArrowRight size={14} />
+                          </button>
+                        </div>
+                      ))}
+                    </section>
                     <details className="more-details">
                       <summary>More options</summary>
                       <div>
                         <button
-                          className="secondary"
+                          className="secondary stock-destructive"
                           onClick={() => openForm({ kind: 'remove', lot: activeLot })}
                         >
                           Remove mistaken entry
@@ -1070,22 +1084,6 @@ export default function Tracker() {
                         </p>
                       </div>
                     </details>
-                    {lotData(activeLot).items.map((i) => (
-                      <div className="lot-item" key={i.id}>
-                        <span>
-                          <strong>{itemName(i, activeLot)}</strong>
-                          <small>
-                            {labelStatus(i.status)} · Allocated {gbp(i.cost_pence)}
-                          </small>
-                        </span>
-                        <button
-                          className="text-link"
-                          onClick={() => openForm({ kind: 'edit', item: i })}
-                        >
-                          Edit item <ArrowRight size={14} />
-                        </button>
-                      </div>
-                    ))}
                   </section>
                 </>
               ) : (
@@ -1170,621 +1168,87 @@ export default function Tracker() {
             </>
           )}
           {tab === 'sales' && (
-            <>
-              <CashPosition data={data} reports={() => go('reports')} />
-              <div className="inventory-summary">
-                <span>
-                  <b>{gbp(t.gross - t.revenueReversed)}</b> sales after refunds
-                </span>
-                <span>
-                  <b>{gbp(t.profit)}</b> profit on sold items
-                </span>
-                <span>
-                  <b>{gbp(t.unpaid)}</b> not yet received
-                </span>
-              </div>
-              <div className="toolbar">
-                <label className="search">
-                  <Search size={17} />
-                  <input
-                    aria-label="Search sales"
-                    placeholder="Search item, channel or order reference…"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </label>
-                <button className="secondary" onClick={() => setQuick('sale')}>
-                  Choose an item to sell <ArrowRight size={15} />
-                </button>
-              </div>
-              <div className="payout-filter">
-                <div className="segment" role="group" aria-label="Payout selection filter">
-                  <button
-                    type="button"
-                    aria-pressed={payoutFilter === 'awaiting'}
-                    aria-controls="payout-selection"
-                    className={payoutFilter === 'awaiting' ? 'selected' : ''}
-                    onClick={() => setPayoutFilter('awaiting')}
-                  >
-                    Awaiting payout
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={payoutFilter === 'all'}
-                    aria-controls="payout-selection"
-                    className={payoutFilter === 'all' ? 'selected' : ''}
-                    onClick={() => setPayoutFilter('all')}
-                  >
-                    All
-                  </button>
-                </div>
-                <span role="status" className="muted">
-                  {visibleSales.length} {visibleSales.length === 1 ? 'sale' : 'sales'} shown
-                </span>
-              </div>
-              <section className="panel sales-panel" id="payout-selection" aria-label="Sales">
-                {!recent.length ? (
-                  <Empty
-                    title="A fresh start for your sales"
-                    description="Choose an item from your stock, then confirm its sale."
-                    action={() => go('inventory')}
-                    label="Open Stock"
-                  />
-                ) : !payoutSales.length && payoutFilter === 'awaiting' ? (
-                  <Empty
-                    title="No sales awaiting payout"
-                    description="Every eligible sale has its payout recorded. Choose All to view your sales history."
-                  />
-                ) : !visibleSales.length ? (
-                  <Empty
-                    title="No matching sales"
-                    description="Try a different search or choose All to search your sales history."
-                  />
-                ) : (
-                  visibleSales.map((s) => {
-                    const lines = data.lines.filter((l) => l.sale_id === s.id),
-                      item = data.items.find((i) => i.id === lines[0].item_id)!;
-                    return (
-                      <article className="sale-row" key={s.id}>
-                        <ItemPhoto item={item} demo={demo} />
-                        <div className="sale-info">
-                          <button
-                            className="item-title"
-                            onClick={() => openForm({ kind: 'edit', item })}
-                          >
-                            {itemName(
-                              item,
-                              data.lots.find((l) => l.id === item.lot_id),
-                            )}
-                          </button>
-                          <small>
-                            {s.channel} · {s.sold_on} · {s.reference || 'No order reference'}
-                          </small>
-                          <span className="tag">
-                            {s.state === 'completed'
-                              ? s.payout_on
-                                ? `Payout ${s.payout_on}`
-                                : 'Awaiting payout'
-                              : `${labelStatus(s.state)} · ${s.reversed_on}`}
-                          </span>
-                        </div>
-                        <div className="sale-value">
-                          <strong>{gbp(lines.reduce((a, l) => a + l.gross_pence, 0))}</strong>
-                          <small
-                            className={
-                              lines.reduce((a, l) => a + profit(l), 0) >= 0
-                                ? 'positive'
-                                : 'negative'
-                            }
-                          >
-                            {s.state === 'completed'
-                              ? `${gbp(lines.reduce((a, l) => a + profit(l), 0))} item profit`
-                              : `${gbp(-lines.reduce((a, l) => a + costs(l), 0))} retained costs`}
-                          </small>
-                        </div>
-                        {s.state === 'completed' && (
-                          <div className="sale-actions">
-                            {!s.payout_on && (
-                              <>
-                                <button
-                                  className="secondary"
-                                  onClick={() => openForm({ kind: 'payout', sale: s })}
-                                >
-                                  Record payout
-                                </button>
-                                {lines.length === 1 && (
-                                  <button
-                                    className="secondary"
-                                    onClick={(event) => {
-                                      event.currentTarget.focus({ preventScroll: true });
-                                      openForm({ kind: 'salePrice', item, line: lines[0] });
-                                    }}
-                                  >
-                                    Edit sale
-                                  </button>
-                                )}
-                              </>
-                            )}
-                            <button
-                              className="text-link"
-                              onClick={() => openForm({ kind: 'reverse', sale: s })}
-                            >
-                              {s.payout_on ? 'Return / refund' : 'Cancel sale'}
-                            </button>
-                          </div>
-                        )}
-                      </article>
-                    );
-                  })
-                )}
-              </section>
-            </>
+            <Sales
+              data={data}
+              demo={demo}
+              summary={t}
+              view={payoutFilter}
+              setView={setPayoutFilter}
+              search={search}
+              setSearch={setSearch}
+              open={(sale) => setSaleId(sale.id)}
+              reports={() => openReports('last-6', 'cash')}
+              stock={() => go('inventory')}
+              retry={() => reloadWorkspace(data.workspace.id)}
+            />
           )}
-          {tab === 'reports' && (
-            <>
-              <p className="report-period">
-                {start} to {end} · Profit is from sold items; expenses are separate.
-              </p>
-              <section className="stats-grid report-stats" aria-label="Report summary">
-                <Stat
-                  label="Gross sales"
-                  value={gbp(report.gross)}
-                  detail="Before returns and fees"
-                  icon={<ShoppingBag size={19} />}
-                />
-                <Stat
-                  label="Spending"
-                  value={gbp(report.purchaseSpending)}
-                  detail="Stock and acquisition costs"
-                  icon={<Package size={19} />}
-                />
-                <Stat
-                  label="Profit on sold items"
-                  value={gbp(report.profit)}
-                  detail="From sold items, after returns"
-                  icon={<Wallet size={19} />}
-                  accent
-                />
-                <Stat
-                  label="Expenses"
-                  value={gbp(report.expenses)}
-                  detail="General business expenses"
-                  icon={<ArrowUpRight size={19} />}
-                />
-              </section>
-              <details className="detail-section">
-                <summary>Date range & UK tax year</summary>
-                <div>
-                  {' '}
-                  <section className="panel report-filters">
-                    <label className="field">
-                      <span>Summary period</span>
-                      <select
-                        aria-label="Report period"
-                        defaultValue="year"
-                        onChange={(e) => {
-                          const value = e.target.value;
-                          if (value === 'custom') return;
-                          if (value.startsWith('tax:')) {
-                            const range = taxYear(Number(value.slice(4)));
-                            setStart(range.start);
-                            setEnd(range.end);
-                          } else if (value === 'month') {
-                            setStart(today().slice(0, 7) + '-01');
-                            setEnd(today());
-                          } else {
-                            setStart(today().slice(0, 4) + '-01-01');
-                            setEnd(today().slice(0, 4) + '-12-31');
-                          }
-                        }}
-                      >
-                        <option value="year">Current calendar year</option>
-                        <option value="month">Current month</option>
-                        {Array.from({ length: 6 }, (_, i) => taxYearFor(today()) - i).map((y) => (
-                          <option key={y} value={`tax:${y}`}>
-                            UK tax year {y}/{String(y + 1).slice(2)} · 6 Apr – 5 Apr
-                          </option>
-                        ))}
-                        <option value="custom">Custom date range</option>
-                      </select>
-                    </label>
-                    <label className="field">
-                      <span>From</span>
-                      <input
-                        type="date"
-                        aria-label="Report start"
-                        value={start}
-                        onChange={(e) => setStart(e.target.value)}
-                      />
-                    </label>
-                    <label className="field">
-                      <span>To</span>
-                      <input
-                        type="date"
-                        aria-label="Report end"
-                        value={end}
-                        onChange={(e) => setEnd(e.target.value)}
-                      />
-                    </label>
-                  </section>
-                  {start > end && (
-                    <p className="error" role="alert">
-                      Start date must be on or before end date.
-                    </p>
-                  )}
-                </div>
-              </details>
-              <details className="detail-section">
-                <summary>Monthly chart</summary>
-                <div className="panel chart-panel">
-                  <div className="panel-heading">
-                    <h2>Sales & sold-item profit</h2>
-                    <select
-                      aria-label="Chart year"
-                      value={year}
-                      onChange={(e) => setYear(Number(e.target.value))}
-                    >
-                      {Array.from({ length: 7 }, (_, i) => Number(today().slice(0, 4)) - i).map(
-                        (y) => (
-                          <option key={y}>{y}</option>
-                        ),
-                      )}
-                    </select>
-                  </div>
-                  <div className="legend">
-                    <span>
-                      <i />
-                      Gross sales
-                    </span>
-                    <span>
-                      <i />
-                      Sold-item profit
-                    </span>
-                  </div>
-                  <Chart data={data} year={year} />
-                </div>
-              </details>
-              <details className="detail-section">
-                <summary>Financial detail & CSV exports</summary>
-                <div>
-                  <section className="panel">
-                    <div className="panel-heading">
-                      <h2>Item profit reconciliation</h2>
-                    </div>
-                    {[
-                      ['Gross sales dated in the period', report.gross],
-                      ['Less revenue reversed in the period', -report.revenueReversed],
-                      ['Less sold purchase cost, net of restored stock', -report.costOfSales],
-                      ['Less all direct selling costs, including fees', -report.sellingCosts],
-                      ['Realised item profit', report.profit],
-                    ].map(([label, value]) => (
-                      <div className="reconcile-row" key={label}>
-                        <span>{label}</span>
-                        <b>{gbp(Number(value))}</b>
-                      </div>
-                    ))}
-                    <p className="form-note">
-                      Unsold purchase costs stay in inventory rather than reducing item profit.
-                      General business expenses are shown separately in the cash reconciliation.
-                    </p>
-                    <p className="form-note">
-                      Current archived stock at purchase cost: {gbp(t.archivedCost)}. These items
-                      are no longer in remaining inventory value. Their actual purchase spending is
-                      retained; archiving does not record a refund or change sold-item profit.
-                    </p>
-                  </section>
-                  <div className="reports-grid">
-                    <section className="panel">
-                      <div className="panel-heading">
-                        <h2>Cash reconciliation</h2>
-                        <Wallet size={19} />
-                      </div>
-                      {[
-                        ['Cash receipts after marketplace fees', report.receipts],
-                        ['Less full cash refunds', -report.refunds],
-                        ['Less purchase & acquisition spending', -report.purchaseSpending],
-                        [
-                          'Less shipping, packaging & other costs',
-                          -(report.invested - report.purchaseSpending - report.expenses),
-                        ],
-                        ['Less general business expenses', -report.expenses],
-                        ['Net cash movement', report.cash],
-                      ].map(([label, value]) => (
-                        <div className="reconcile-row" key={label}>
-                          <span>{label}</span>
-                          <b>{gbp(Number(value))}</b>
-                        </div>
-                      ))}
-                      <p className="form-note">
-                        Cash receipts use the payout date and gross sale value less withheld
-                        marketplace fees. Non-fee selling costs are paid on the sale date. Purchases
-                        and expenses use their payment dates. Unpaid sales don’t create cash
-                        receipts.
-                      </p>
-                    </section>
-                    <section className="panel">
-                      <div className="panel-heading">
-                        <h2>Export your records</h2>
-                        <Download size={19} />
-                      </div>
-                      <p className="muted">
-                        CSV files for the selected dates, ready for your own bookkeeping or
-                        accountant.
-                      </p>
-                      {(['items', 'purchases', 'sales', 'expenses'] as const).map((kind) => (
-                        <button
-                          className="export-row"
-                          key={kind}
-                          disabled={!start || !end || start > end}
-                          onClick={() => exportCSV(kind)}
-                        >
-                          <span>
-                            {labelStatus(kind)}
-                            <small>
-                              {kind === 'items'
-                                ? 'Items purchased in the period, with current status'
-                                : kind === 'sales'
-                                  ? 'Sales, payouts or reversals dated in the period'
-                                  : kind === 'purchases'
-                                    ? 'Original lot expenditure, counted once'
-                                    : 'General expenses paid in the period'}
-                            </small>
-                          </span>
-                          <Download size={18} />
-                        </button>
-                      ))}
-                    </section>
-                  </div>
-                  <section className="panel">
-                    <div className="panel-heading">
-                      <h2>Monthly summary</h2>
-                    </div>
-                    <div
-                      className="table-wrap"
-                      tabIndex={0}
-                      role="region"
-                      aria-label="Scrollable monthly summary"
-                    >
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Month</th>
-                            <th>Gross sales</th>
-                            <th>Reversed revenue</th>
-                            <th>Item profit</th>
-                            <th>Purchases</th>
-                            <th>Expenses</th>
-                            <th>Net cash</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {reportMonths(start, end).map((month) => {
-                            const r = totals(data, month.start, month.end);
-                            return (
-                              <tr key={month.key}>
-                                <td>{month.label}</td>
-                                {[
-                                  r.gross,
-                                  r.revenueReversed,
-                                  r.profit,
-                                  r.purchaseSpending,
-                                  r.expenses,
-                                  r.cash,
-                                ].map((v, j) => (
-                                  <td key={j}>{gbp(v)}</td>
-                                ))}
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
-                  <section className="panel">
-                    <div className="panel-heading">
-                      <h2>Business expenses</h2>
-                      <button className="text-link" onClick={() => openForm({ kind: 'expense' })}>
-                        Add expense <Plus size={16} />
-                      </button>
-                    </div>
-                    {data.expenses.filter((e) => inRange(e.spent_on, start, end)).length ? (
-                      data.expenses
-                        .filter((e) => inRange(e.spent_on, start, end))
-                        .map((e) => (
-                          <div className="reconcile-row" key={e.id}>
-                            <span>
-                              {e.title}
-                              <small>
-                                {e.spent_on} · {e.notes}
-                              </small>
-                            </span>
-                            <b>{gbp(e.amount_pence)}</b>
-                          </div>
-                        ))
-                    ) : (
-                      <p className="muted">No general expenses recorded in this period.</p>
-                    )}
-                  </section>
-                </div>
-              </details>
-              <p className="quiet-foot">
-                Bookkeeping and tax-preparation aids. These reports do not calculate tax liabilities
-                or provide HMRC filing or approval. Archived items remain in purchase records;
-                dashboard stock counts and remaining inventory value exclude archived items.
-              </p>
-            </>
+          {reportsAvailable && (
+            <Reports
+              key={data.workspace.id}
+              data={data}
+              current={financialFigures(t)}
+              demo={demo}
+              initialPeriod={reportPeriod}
+              entry={reportEntry}
+              addExpense={() => openForm({ kind: 'expense' })}
+              openItem={(item) => openForm({ kind: 'edit', item })}
+              notify={setNotice}
+            />
           )}
-          {tab === 'more' && (
-            <div className="more-grid">
-              {[
-                {
-                  label: 'Purchases & Bundles',
-                  description: 'Your hauls, items and cost splits',
-                  icon: Package,
-                  tab: 'bundles',
-                },
-                {
-                  label: 'Expenses',
-                  description: 'Postage supplies and business spending',
-                  icon: Wallet,
-                  tab: 'expenses',
-                },
-                {
-                  label: 'Reports',
-                  description: 'Charts, date ranges and CSV exports',
-                  icon: ChartNoAxesCombined,
-                  tab: 'reports',
-                },
-                {
-                  label: 'Settings',
-                  description: 'Your workspace, people and preferences',
-                  icon: Settings,
-                  tab: 'settings',
-                },
-              ].map((link) => (
-                <button className="choice-card" key={link.tab} onClick={() => go(link.tab as Tab)}>
-                  <span className="choice-icon">
-                    <link.icon size={25} />
-                  </span>
-                  <span>
-                    <strong>{link.label}</strong>
-                    <small>{link.description}</small>
-                  </span>
-                  <ArrowRight size={19} />
-                </button>
-              ))}
-            </div>
-          )}
-          {tab === 'expenses' && (
-            <section className="panel expenses-list">
-              <div className="panel-heading">
-                <h2>Business expenses</h2>
-                <span>{data.expenses.length} recorded</span>
-              </div>
-              {!data.expenses.length ? (
-                <Empty
-                  title="No expenses yet"
-                  description="Record general business spending here. Stock purchases and sale costs already have their own place."
-                  action={() => openForm({ kind: 'expense' })}
-                  label="Add expense"
-                />
-              ) : (
-                [...data.expenses]
-                  .sort((a, b) => b.spent_on.localeCompare(a.spent_on))
-                  .map((e) => (
-                    <div className="reconcile-row" key={e.id}>
-                      <span>
-                        {e.title}
-                        <small>
-                          {e.spent_on}
-                          {e.notes && ' · ' + e.notes}
-                        </small>
-                      </span>
-                      <b>{gbp(e.amount_pence)}</b>
-                    </div>
-                  ))
-              )}
+          {reportError && (
+            <section className="panel">
+              <h2>Reports unavailable</h2>
+              <p role="alert">{reportError} Reload your workspace to try again.</p>
+              <button
+                className="secondary"
+                type="button"
+                onClick={() => reloadWorkspace(data.workspace.id)}
+              >
+                Reload workspace
+              </button>
             </section>
           )}
+
+          {tab === 'self-assessment' && (
+            <SelfAssessment
+              key={data.workspace.id}
+              data={records}
+              busy={busy}
+              retry={() => reloadWorkspace(data.workspace.id)}
+            />
+          )}
+          {tab === 'more' && (
+            <More
+              demo={demo}
+              busy={busy}
+              workspace={data.workspace}
+              go={go}
+              taxReports={openTaxReports}
+              signOut={signOut}
+            />
+          )}
+          {tab === 'expenses' && (
+            <Expenses
+              expenses={data.expenses}
+              total={t.expenses}
+              reports={() => openReports('last-6', 'dates')}
+            />
+          )}
+          {tab === 'appearance' && <ThemeControl />}
+          {tab === 'account' && <AccountSettings demo={demo} email={email} />}
           {tab === 'settings' && (
-            <div className="settings-grid">
-              <ThemeControl />
-              {!demo && <PasswordSettings email={email} />}
-              <section className="panel">
-                <h2>Workspace details</h2>
-                <p className="muted">{data.workspace.name}</p>
-                <div className="reconcile-row">
-                  <span>Your role</span>
-                  <b>{labelStatus(data.workspace.role)}</b>
-                </div>
-                <div className="reconcile-row">
-                  <span>Currency</span>
-                  <b>GBP · integer pence</b>
-                </div>
-                <div className="reconcile-row">
-                  <span>Workspace ID</span>
-                  <code>{data.workspace.id}</code>
-                </div>
-                <div className="reconcile-row">
-                  <span>Data mode</span>
-                  <b>{demo ? 'Local demo only' : 'Connected Supabase'}</b>
-                </div>
-                <button className="secondary" disabled={busy} onClick={signOut}>
-                  <LogOut size={16} /> {demo ? 'Exit demo' : 'Sign out'}
-                </button>
-              </section>
-              <section className="panel">
-                <div className="panel-heading">
-                  <h2>People & access</h2>
-                  {data.workspace.role === 'owner' && !demo && (
-                    <button className="text-link" onClick={() => openForm({ kind: 'invite' })}>
-                      Invite member <Plus size={16} />
-                    </button>
-                  )}
-                </div>
-                {data.members.map((m) => (
-                  <div className="reconcile-row" key={m.user_id}>
-                    <span>
-                      {m.user_id}
-                      <small>
-                        {m.user_id === 'Local demo owner'
-                          ? 'Sample identity'
-                          : m.user_id.length > 20
-                            ? 'User ID'
-                            : ''}
-                      </small>
-                    </span>
-                    <b>{labelStatus(m.role)}</b>
-                  </div>
-                ))}
-                <p className="form-note">
-                  Members can manage inventory and bookkeeping. Owners can invite collaborators.
-                  Each business has its own workspace and access policies.
-                </p>
-                {invitePanel}
-              </section>
-              {demo ? (
-                <section className="panel">
-                  <h2>Your local demo</h2>
-                  <p className="muted">
-                    Try every stock and sales workflow. Demo records never go to Supabase or your
-                    real accounts.
-                  </p>
-                  <div className="settings-buttons">
-                    <button className="secondary" onClick={() => resetDemo(true)}>
-                      Restore sample demo
-                    </button>
-                    <button className="secondary" onClick={() => resetDemo(false)}>
-                      Start with empty demo
-                    </button>
-                  </div>
-                </section>
-              ) : (
-                <section className="panel">
-                  <h2>Another business?</h2>
-                  <form onSubmit={createWorkspace}>
-                    <label className="field">
-                      <span>New workspace name</span>
-                      <input name="name" required maxLength={100} />
-                    </label>
-                    <button className="secondary" disabled={busy}>
-                      Create another workspace <Plus size={16} />
-                    </button>
-                  </form>
-                </section>
-              )}
-              <section className="panel">
-                <h2>Keep it close</h2>
-                <p className="muted">
-                  Install HaloCloset Tracker from your browser’s app menu. On iPhone, open in Safari
-                  and use Share → Add to Home Screen.
-                </p>
-                <p className="form-note">
-                  An internet connection is needed for connected financial records. Private data
-                  isn’t cached for offline access.
-                </p>
-              </section>
-            </div>
+            <WorkspaceSettings
+              workspace={data.workspace}
+              workspaces={workspaces}
+              members={data.members}
+              invitations={invitePanel}
+              demo={demo}
+              busy={busy}
+              switchWorkspace={changeWorkspace}
+              createWorkspace={createWorkspace}
+              invite={() => openForm({ kind: 'invite' })}
+              resetDemo={resetDemo}
+            />
           )}
         </main>
         <footer className="app-footer">
@@ -1800,8 +1264,11 @@ export default function Tracker() {
               <button
                 className="nav-add"
                 aria-label="Add"
-                aria-pressed={quick === 'add'}
-                onClick={() => setQuick('add')}
+                aria-pressed={quick === 'addMenu'}
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setQuick('addMenu');
+                }}
               >
                 <span className="nav-add-icon">
                   <Plus size={25} />
@@ -1810,12 +1277,7 @@ export default function Tracker() {
               </button>
             )}
             <button
-              className={
-                tab === n.id ||
-                (n.id === 'more' && ['bundles', 'reports', 'expenses', 'settings'].includes(tab))
-                  ? 'active'
-                  : ''
-              }
+              className={tab === n.id || (n.id === 'more' && moreDestination) ? 'active' : ''}
               aria-current={tab === n.id ? 'page' : undefined}
               onClick={() => go(n.id)}
             >
@@ -1825,8 +1287,10 @@ export default function Tracker() {
           </ReactFragment>
         ))}
       </nav>
-      {quick === 'add' && (
+      {(quick === 'add' || quick === 'addMenu') && (
         <AddChoice
+          key={quick}
+          sell={quick === 'addMenu' ? () => setQuick('sale') : undefined}
           close={() => setQuick(null)}
           choose={(kind) => {
             setQuick(null);
@@ -1834,16 +1298,22 @@ export default function Tracker() {
           }}
         />
       )}
-      {quick === 'sale' && (
+      {quick === 'sale' && !form && (
         <SaleChoice
           data={data}
           demo={demo}
           close={() => setQuick(null)}
           add={() => setQuick('add')}
-          choose={(item) => {
-            setQuick(null);
-            openForm({ kind: 'sale', item });
-          }}
+          choose={(item) => openForm({ kind: 'sale', item })}
+        />
+      )}
+      {sale && !form && (
+        <SaleDetails
+          sale={sale}
+          data={data}
+          demo={demo}
+          close={() => setSaleId(null)}
+          open={openForm}
         />
       )}
       {form && (
@@ -1854,7 +1324,25 @@ export default function Tracker() {
           demo={demo}
           save={save}
           close={() => setForm(null)}
+          onSaved={() => {
+            setForm(null);
+            setQuick(null);
+            setSaleId(null);
+            if (
+              tab === 'sales' &&
+              payoutFilter === 'awaiting' &&
+              (form.kind === 'payout' || form.kind === 'reverse')
+            ) {
+              requestAnimationFrame(() => document.getElementById('sales-view-awaiting')?.focus());
+            }
+          }}
           open={openForm}
+          viewPurchase={(lot) => {
+            setForm(null);
+            setQuick(null);
+            go('bundles');
+            setActiveLot(lot);
+          }}
         />
       )}
       {notice && (

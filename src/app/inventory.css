@@ -1,0 +1,791 @@
+.inventory-screen,
+.stock-dialog,
+.sales-screen,
+.sales-dialog,
+.secondary-screen,
+.expense-dialog {
+  --stock-canvas: #f3f0ec;
+  --stock-surface: #fffdfb;
+  --stock-soft: #eeebe6;
+  --stock-line: #dedbd4;
+  --stock-ink: #20282d;
+  --stock-muted: #555f63;
+  --stock-primary: #33465c;
+  --stock-primary-ink: #fbfaf8;
+  --stock-danger: #9c3029;
+  --stock-danger-solid: #9c3029;
+  --stock-positive: #324d44;
+  --stock-positive-soft: #eaf0ed;
+  --stock-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+}
+
+:root[data-theme='dark']
+  :is(
+    .inventory-screen,
+    .stock-dialog,
+    .sales-screen,
+    .sales-dialog,
+    .secondary-screen,
+    .expense-dialog
+  ) {
+  --stock-canvas: #1c2025;
+  --stock-surface: #252b33;
+  --stock-soft: #2d343d;
+  --stock-line: #3c4651;
+  --stock-ink: #f1f2ef;
+  --stock-muted: #b5bec6;
+  --stock-primary: #afc7df;
+  --stock-primary-ink: #182532;
+  --stock-danger: #ffc1b7;
+  --stock-danger-solid: #9c3029;
+  --stock-positive: #c1d8c8;
+  --stock-positive-soft: #303e3a;
+}
+
+.inventory-screen .app-main {
+  background: var(--stock-canvas);
+}
+.inventory-screen .content {
+  max-width: 1040px;
+}
+.inventory-screen :is(.simple-heading, .stock-page, .lot-detail, .lots-grid),
+.stock-dialog {
+  font-family: var(--stock-font);
+}
+.inventory-screen .simple-heading h1 {
+  font-size: clamp(36px, 7vw, 54px);
+  font-weight: 640;
+  line-height: 1.035;
+  letter-spacing: -0.048em;
+}
+
+:is(.inventory-screen, .stock-dialog) .primary {
+  background: var(--stock-primary);
+  color: var(--stock-primary-ink);
+}
+
+.stock-page {
+  color: var(--stock-ink);
+}
+.stock-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 12px;
+  overflow: hidden;
+  background: var(--stock-surface);
+  border: 1px solid var(--stock-line);
+  border-radius: 14px;
+}
+.stock-summary > div {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  align-content: start;
+  align-items: center;
+  column-gap: 10px;
+  padding: clamp(11px, 3vw, 18px);
+  color: var(--stock-muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.stock-summary > div + div {
+  border-inline-start: 1px solid var(--stock-line);
+}
+.stock-summary-icon {
+  display: grid;
+  grid-row: span 2;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  color: var(--stock-positive);
+  background: var(--stock-positive-soft);
+  border-radius: 9px;
+}
+.stock-summary strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--stock-ink);
+  font-size: clamp(19px, 4.4vw, 29px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+
+.stock-page .stock-toolbar {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 0;
+}
+.stock-search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.stock-page .stock-toolbar .search {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 11px;
+  margin: 0;
+  color: var(--stock-muted);
+  background: var(--stock-surface);
+  border-radius: 11px;
+}
+.stock-page .stock-toolbar input,
+.stock-page .stock-toolbar select {
+  min-width: 0;
+  font-size: 16px;
+}
+.stock-page .stock-filter-line {
+  min-width: 0;
+  margin: 0;
+}
+.stock-page :is(.segment, .view-toggle) {
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--stock-soft);
+}
+.stock-page :is(.segment, .view-toggle) button {
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 9px;
+}
+.stock-page .view-toggle button {
+  min-width: 44px;
+}
+.stock-filter-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: 10px;
+  color: var(--stock-ink);
+  background: var(--stock-soft);
+  border-radius: 10px;
+  font-weight: 620;
+}
+.stock-filter-button:is([aria-expanded='true'], :hover) {
+  background: var(--stock-primary);
+  color: var(--stock-primary-ink);
+}
+.stock-filter-button span {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  min-height: 20px;
+  padding-inline: 4px;
+  color: var(--stock-primary-ink);
+  background: var(--stock-primary);
+  border-radius: 6px;
+  font-size: 11px;
+}
+.stock-filter-button:is([aria-expanded='true'], :hover) span {
+  color: var(--stock-ink);
+  background: var(--stock-surface);
+}
+.stock-filter-panel {
+  padding: 12px;
+  background: var(--stock-surface);
+  border: 1px solid var(--stock-line);
+  border-radius: 12px;
+}
+.stock-filter-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 10px;
+}
+.stock-filter-panel .field {
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+}
+.stock-filter-panel .field :is(input, select) {
+  width: 100%;
+  min-height: 44px;
+}
+.stock-filter-panel .stock-date-help {
+  margin: 0;
+}
+.stock-filter-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.stock-filter-footer button {
+  min-height: 44px;
+}
+.stock-results,
+.stock-results > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.stock-results p {
+  margin: 0;
+  color: var(--stock-muted);
+  white-space: nowrap;
+}
+.stock-results button {
+  min-height: 44px;
+}
+.stock-results > div {
+  flex-wrap: wrap;
+  justify-content: end;
+}
+
+.stock-page .simple-stock {
+  gap: 10px;
+}
+.stock-page .simple-stock .item-card {
+  position: relative;
+  min-width: 0;
+  background: var(--stock-surface);
+  border: 1px solid var(--stock-line);
+  border-radius: 13px;
+  box-shadow: none;
+}
+.stock-page .stock-item-media {
+  min-width: 0;
+}
+.stock-page .simple-stock .item-photo {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  aspect-ratio: auto;
+  overflow: hidden;
+  background: var(--stock-soft);
+  color: var(--stock-muted);
+}
+.stock-page .simple-stock .item-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.stock-page .simple-stock .item-photo > span {
+  line-height: 1.3;
+  text-align: center;
+}
+.stock-page .simple-stock .item-title {
+  min-height: 0;
+  margin: 0;
+  color: var(--stock-ink);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.stock-page .simple-stock .item-title:hover {
+  text-decoration: underline;
+}
+.stock-page .item-title::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: 12px;
+  content: '';
+}
+.stock-page .item-title:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.stock-item-info {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 3px;
+}
+.stock-item-info small {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--stock-muted);
+}
+.stock-page .simple-stock .stock-item-info .status {
+  position: static;
+  width: fit-content;
+  padding: 3px 7px;
+  color: var(--stock-muted);
+  background: var(--stock-soft);
+  border: 0;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.25;
+}
+.stock-page .simple-stock .stock-item-info :is(.status-in_stock, .status-listed, .status-returned) {
+  color: var(--stock-positive);
+  background: var(--stock-positive-soft);
+}
+.stock-page .simple-stock .item-prices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: start;
+  gap: 4px 14px;
+  margin: 0;
+}
+.stock-page .simple-stock .item-prices span {
+  overflow-wrap: anywhere;
+}
+.stock-page .simple-stock .item-prices b {
+  color: var(--stock-ink);
+  font-variant-numeric: tabular-nums;
+}
+.stock-page .simple-stock .item-actions {
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.stock-page .simple-stock .item-actions button {
+  position: relative;
+  z-index: 2;
+  min-height: 44px;
+  color: var(--stock-ink);
+}
+
+.stock-page .inventory-list .item-card {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 12px;
+}
+.stock-page .inventory-list .stock-item-media {
+  width: 100%;
+  height: 82px;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 9px;
+}
+.stock-page .inventory-list .item-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 0;
+  gap: 8px 14px;
+}
+.stock-page .inventory-list .item-actions {
+  display: flex;
+  grid-area: auto;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: end;
+  padding-top: 0;
+  border-top: 0;
+  gap: 4px 8px;
+}
+.stock-page .inventory-list .item-actions button {
+  width: auto;
+  padding-inline: 10px;
+}
+.stock-page .inventory-grid .item-card {
+  display: flex;
+  flex-direction: column;
+}
+.stock-page .inventory-grid .stock-item-media {
+  aspect-ratio: 5 / 4;
+  overflow: hidden;
+}
+.stock-page .inventory-grid .stock-item-media img {
+  object-fit: contain;
+}
+.stock-page .inventory-grid .item-details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+}
+.stock-page .inventory-grid .stock-item-values {
+  margin-block-start: auto;
+}
+.stock-page .inventory-grid .item-actions {
+  align-items: start;
+  border-top: 1px solid var(--stock-line);
+}
+.stock-page .inventory-grid .item-actions .text-link {
+  justify-content: start;
+  padding: 0;
+}
+
+.inventory-screen :is(.lot-detail, .lot-card) {
+  color: var(--stock-ink);
+  background: var(--stock-surface);
+  border-color: var(--stock-line);
+  border-radius: 17px;
+  box-shadow: none;
+}
+.lot-detail-heading h2 {
+  font-size: clamp(20px, 4.2vw, 28px);
+  letter-spacing: -0.035em;
+}
+.lot-detail-heading p {
+  color: var(--stock-muted);
+}
+.lot-cost-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin-block: 16px;
+}
+.lot-cost-summary > div {
+  padding: 11px;
+  background: var(--stock-soft);
+  border-radius: 9px;
+}
+.lot-cost-summary dt {
+  color: var(--stock-muted);
+  font-size: 12px;
+}
+.lot-cost-summary dd {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.lot-detail :is(.lot-items, .lot-attachments) {
+  margin-block: 15px;
+}
+.lot-detail :is(.lot-items, .lot-attachments) h3 {
+  margin-bottom: 5px;
+  font-size: 14px;
+}
+.lot-detail .attachment-links {
+  margin: 0;
+  flex-wrap: wrap;
+}
+.lot-detail :is(.attachment-links a, .lot-item button) {
+  min-height: 44px;
+}
+.lot-detail .more-details {
+  margin-top: 13px;
+}
+
+.stock-dialog::backdrop {
+  background: #131d29a3;
+  backdrop-filter: none;
+}
+.stock-dialog .modal-panel {
+  color: var(--stock-ink);
+  background: var(--stock-surface);
+  border-color: var(--stock-line);
+  box-shadow: none;
+}
+.stock-dialog .modal-header,
+.stock-dialog form footer {
+  background: var(--stock-surface);
+  border-color: var(--stock-line);
+}
+.stock-dialog .modal-header h2 {
+  font-size: clamp(23px, 5vw, 27px);
+  font-weight: 640;
+  letter-spacing: -0.035em;
+}
+.stock-choice-dialog .quick-choices {
+  padding: 14px;
+}
+.stock-choice-dialog .choice-card {
+  min-height: 72px;
+  gap: 10px;
+  padding: 10px;
+  color: var(--stock-ink);
+  border-color: var(--stock-line);
+  border-radius: 10px;
+  background: var(--stock-surface);
+}
+.stock-choice-dialog .choice-card:hover {
+  background: var(--stock-soft);
+}
+.stock-choice-dialog .choice-card + .choice-card {
+  margin-top: 8px;
+}
+.stock-choice-dialog .choice-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  background: var(--stock-positive-soft);
+  color: var(--stock-positive);
+}
+.stock-dialog :is(.stock-purchase-fields, .stock-saved-details) {
+  padding: 13px;
+  margin-block: 12px;
+  background: var(--stock-soft);
+  border-radius: 12px;
+}
+.stock-dialog .stock-purchase-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.stock-dialog .stock-purchase-fields h3 {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--stock-ink);
+  font-size: 15px;
+}
+.stock-dialog .stock-purchase-fields .field {
+  min-width: 0;
+  margin: 0;
+}
+.stock-dialog :is(.field input, .field textarea, .field select, .money-input) {
+  min-width: 0;
+  max-width: 100%;
+}
+.stock-saved-details dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px 13px;
+  margin: 0;
+}
+.stock-saved-details dt {
+  color: var(--stock-muted);
+  font-size: 12px;
+}
+.stock-saved-details dd {
+  margin: 0;
+  font-weight: 650;
+}
+.stock-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 13px;
+  margin-top: 8px;
+}
+.stock-detail-actions button {
+  min-height: 44px;
+  text-align: start;
+}
+.stock-detail-actions .form-note {
+  width: 100%;
+  margin: 4px 0;
+}
+.stock-dialog .more-details summary {
+  min-height: 44px;
+}
+.stock-editor-dialog .more-details:first-of-type > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+}
+.stock-editor-dialog .more-details:first-of-type > summary > svg {
+  margin-inline-start: auto;
+}
+.stock-editor-dialog .more-details:first-of-type[open] > summary > svg {
+  rotate: 180deg;
+}
+:is(.stock-dialog, .inventory-screen) .stock-destructive {
+  color: var(--stock-danger);
+}
+.stock-dialog .stock-destructive.primary {
+  background: var(--stock-danger-solid);
+  color: #fffdfb;
+}
+.stock-saving {
+  margin-inline-end: auto;
+  color: var(--stock-muted);
+}
+
+.stock-attachment {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 10px;
+  padding: 11px;
+  margin-bottom: 15px;
+  color: var(--stock-ink);
+  background: var(--stock-soft);
+  border: 1px solid var(--stock-line);
+  border-radius: 12px;
+}
+.stock-receipt {
+  grid-template-columns: minmax(0, 1fr);
+}
+.stock-attachment-preview {
+  display: grid;
+  width: 76px;
+  height: 76px;
+  place-items: center;
+  overflow: hidden;
+  color: var(--stock-positive);
+  background: var(--stock-positive-soft);
+  border-radius: 8px;
+}
+.stock-attachment-preview :is(img, .item-photo) {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+.stock-attachment-preview .item-photo > span {
+  font-size: 10px;
+  text-align: center;
+}
+.stock-attachment-info {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.stock-attachment-info strong {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.stock-attachment-info :is(p, small) {
+  color: var(--stock-muted);
+}
+.stock-attachment-info p {
+  margin: 0;
+  font-size: 13px;
+}
+.stock-attachment-filename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.stock-attachment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2;
+  gap: 6px;
+}
+.stock-receipt .stock-attachment-actions {
+  grid-column: 1;
+}
+.stock-file-target {
+  position: relative;
+  display: inline-flex;
+  min-height: 44px;
+  justify-content: center;
+  padding: 6px 9px;
+  align-items: center;
+  gap: 5px;
+  background: var(--stock-surface);
+  border: 1px solid var(--stock-line);
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 630;
+  cursor: pointer;
+}
+.stock-file-target input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.stock-file-target:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.stock-attachment .text-link {
+  min-height: 44px;
+  justify-self: start;
+}
+
+@media (max-width: 900px) {
+  .stock-page .inventory-list .item-details {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 8px;
+  }
+  .stock-page .inventory-list .stock-item-info {
+    grid-column: 1 / -1;
+  }
+  .stock-page .inventory-list .item-card {
+    grid-template-columns: 67px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .stock-page .inventory-list .stock-item-media {
+    height: 67px;
+  }
+  .stock-page .inventory-list .item-actions {
+    justify-self: end;
+  }
+}
+@media (max-width: 760px) {
+  .inventory-screen .stock-heading {
+    margin-bottom: 12px;
+  }
+  .inventory-screen .simple-heading .primary {
+    min-height: 44px;
+    border-radius: 10px;
+  }
+  .stock-page .inventory-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stock-page .item-card {
+    scroll-margin-block-end: calc(88px + env(safe-area-inset-bottom));
+  }
+  .stock-page .simple-stock .item-title {
+    font-size: 15px;
+  }
+  .stock-page .inventory-grid .stock-item-info small {
+    font-size: 11px;
+  }
+  .stock-page .simple-stock .item-prices {
+    gap: 4px 10px;
+  }
+}
+@media (max-width: 600px) {
+  .stock-summary > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stock-summary-icon {
+    display: none;
+  }
+  .stock-page .stock-filter-line {
+    gap: 6px;
+  }
+  .stock-page .stock-filter-line .segment button {
+    padding-inline: 8px;
+  }
+  .stock-page .simple-stock .item-actions button {
+    padding-inline: 8px;
+  }
+  .lot-cost-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lot-cost-summary > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .lot-detail-heading .secondary {
+    min-height: 44px;
+    align-self: flex-start;
+  }
+  .stock-attachment:not(.stock-receipt) .stock-attachment-actions {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stock-dialog.stock-editor-dialog .modal-panel {
+    height: 100%;
+  }
+  .stock-editor-dialog .modal-body {
+    flex: 1;
+  }
+  .stock-editor-dialog .modal-header {
+    padding: 11px 14px;
+  }
+  .stock-editor-dialog form {
+    padding-inline: 14px;
+  }
+  .stock-editor-dialog form footer {
+    margin-inline: -14px;
+    padding-inline: 14px;
+  }
+}
+@media (max-width: 350px) {
+  .stock-filter-fields,
+  .stock-dialog .stock-purchase-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

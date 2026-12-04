@@ -6,6 +6,45 @@
   max-width: 1240px;
   padding-top: 26px;
 }
+.overview-screen .app-main {
+  background: #f3f0ec;
+}
+:root[data-theme='dark'] .overview-screen .app-main {
+  background: #1c2025;
+}
+.overview-screen .content {
+  max-width: 1040px;
+}
+.overview-screen .simple-heading {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+}
+.overview-screen .simple-heading h1 {
+  font-size: clamp(36px, 7vw, 54px);
+  font-weight: 640;
+  letter-spacing: -0.048em;
+  line-height: 1.035;
+}
+.overview-screen .simple-heading p {
+  margin-top: 5px;
+  color: var(--muted);
+}
+.overview-screen .simple-home {
+  max-width: none;
+}
+.overview-screen .home-shortcuts {
+  margin-top: 12px;
+}
+.overview-screen .simple-home > .detail-section {
+  margin-block-start: 12px;
+}
+.overview-screen .mobile-nav button.active > svg {
+  box-sizing: content-box;
+  padding: 5px 9px;
+  margin-block: -5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
 .simple-heading {
   margin-bottom: 22px;
   align-items: center;
@@ -391,14 +430,6 @@ textarea,
 .choice-card > svg {
   color: var(--blue);
   flex-shrink: 0;
-}
-.more-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-.more-grid .choice-card {
-  margin: 0;
 }
 .sale-picker .search {
   margin-bottom: 16px;
@@ -1073,10 +1104,6 @@ textarea,
   .toast {
     bottom: calc(95px + env(safe-area-inset-bottom));
     font-size: 13px;
-  }
-  .more-grid {
-    grid-template-columns: 1fr;
-    gap: 13px;
   }
   .choice-card {
     padding: 17px 15px;
