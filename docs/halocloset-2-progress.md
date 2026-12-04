@@ -23,10 +23,10 @@ The earlier phase rows are historical references. PRs #1–#7 and #9 closed as s
 
 ## Development and release workflow
 
-- Use `feature/halocloset-2.0` for subsequent approved development. Commit and push approved checkpoints, update this log, and tag significant milestones. `checkpoint/phase-5c` and `checkpoint/phase-6` record the approved milestones. The temporary Phase 6 branch remains available for independent verification of the consolidated checkpoint.
-- Continue related low-risk refinements in the existing Codex chat when appropriate. Use short-lived branches for complex, experimental or higher-risk changes, then integrate approved work after validation.
-- Open a consolidated release PR into `main` when HaloCloset 2.0 is ready for release review. Review checkpoints on the primary feature branch as development proceeds.
-- Branch production hotfixes from stable `main` and review them independently. Integrate released hotfixes back into the primary feature branch. Production releases follow the separately approved [manual release procedure](../README.md#prepare-an-explicitly-approved-production-release).
+- Start ongoing development from the latest approved `feature/halocloset-2.0` checkpoint on a temporary `ezcodeofc/` branch. Commit and push the initial changes, then open a draft PR into the feature branch. Continue related refinements in that branch and PR. Record scope, validation, limitations, financial and security implications, and migration, dependency and configuration status. Include checkpoint updates in the reviewed PR wherever practical.
+- Merge with a standard GitHub merge commit after explicit user approval. Preserve approved history and merged PRs. Direct implementation pushes to the feature branch, squash merges, rebases, force pushes and history rewrites are prohibited.
+- After merging, fast-forward the local feature branch, verify source and ancestry, and keep local evidence outside Git. Check dependent worktrees and uncommitted or unmerged work before deleting the merged temporary branch locally and remotely. `checkpoint/phase-5c` and `checkpoint/phase-6` retain the approved milestones. The temporary Phase 6 branch remains available during Phase 7A review.
+- Open a consolidated feature-to-`main` release PR. Branch hotfixes from protected `main` and integrate them into the feature branch through a separate reviewed PR. First-release merge and deployment require separate approvals. Future automatic production deployment requires its own approved Git integration change. [Manual release procedure](../README.md#prepare-an-explicitly-approved-production-release)
 
 ## Financial definitions
 
@@ -61,10 +61,11 @@ Phase 6 consolidation preserves the approved implementation and prior checkpoint
 
 ## Acceptance and remaining phases
 
-- The released hotfix passed native iPhone camera and gallery checks in the synthetic demo. Verify those inputs in the Phase 5C redesign alongside native date and decimal keyboards, safe areas, dialog scrolling and VoiceOver. Physical Android camera and gallery checks remain open.
+- The released hotfix passed native iPhone camera and gallery checks in its synthetic demo. The HaloCloset 2.0 iPhone walkthrough covers those inputs, keyboards, safe areas, scrolling, Home Screen reopening and VoiceOver. Physical Android acceptance is excluded from this release.
 - Connected private Storage upload and signed-link acceptance against an authorised isolated project with synthetic workspaces. Production deployments, database migrations, permissions and live-data checks require separate approval for the named target and scope.
 - Expense editing, deletion, categorisation and receipts are possible later additions. Paid dates and manual entries drive current expense reports.
 - Phase 5A gives Reports one inclusive date range for monthly Profit, Sales, Spending and Received, period totals, expense history and exports. Current stock and payout balances follow the workspace independently. [Reports design and validation](phase-5a-reports.md)
 - Phase 5B adds period sales and sold-item profit by platform, current stock age by purchase date and the monthly financial summary CSV. [Business Insights design and validation](phase-5b-insights.md)
 - Phase 5C brings the released photo compression and private signed URL cache to the redesign. [Integration design and validation](phase-5c-egress-integration.md)
-- Phase 7 starts from `checkpoint/phase-6` after separate review and approval. Carry forward the physical-device and isolated Storage acceptance above. The release review should record the exact candidate and targets, verification and rollback steps, and deployment provenance. Use the manual release checklist for any separately approved release. [Manual release procedure](../README.md#prepare-an-explicitly-approved-production-release)
+- Phase 7A starts from the approved `checkpoint/phase-6` commit `e76cf54cc225a85c8c47c200c25309b4393dfc4c`. Carry forward the physical iPhone and isolated connected acceptance. [Phase 7A readiness and release sequence](phase-7a-readiness.md)
+- Phase 8 defers sold-stock photo retention until a separate review. [Retention scope](phase-7a-readiness.md#phase-8--deferred-photo-retention)
