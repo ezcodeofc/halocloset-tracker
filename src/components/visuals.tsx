@@ -1,9 +1,20 @@
 'use client';
-import { useEffect, useState } from 'react';
+
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Camera, Shirt } from 'lucide-react';
-import { browserClient } from '@/lib/supabase/client';
 import { readDemoFile } from '@/lib/demo-files';
+import type { PhotoUrls } from '@/lib/photo-urls';
 import type { Item } from '@/lib/types';
+
+export const PhotoUrlContext = createContext<PhotoUrls | null>(null);
+
+type Photo = {
+  path: string;
+  scope: PhotoUrls | null;
+  demo: boolean;
+  url: string | null;
+};
+
 export function ItemPhoto({
   item,
   demo,
@@ -13,43 +24,62 @@ export function ItemPhoto({
   demo: boolean;
   variant?: 'stock';
 }) {
-  const [url, setUrl] = useState('');
-  const [unavailable, setUnavailable] = useState(false);
+  const urls = useContext(PhotoUrlContext);
+  const holder = useRef<HTMLDivElement>(null);
+  const [nearViewport, setNearViewport] = useState(false);
+  const [photo, setPhoto] = useState<Photo | null>(null);
+  const path = item.photo_path;
+  const current =
+    photo && photo.path === path && photo.scope === urls && photo.demo === demo ? photo : null;
+  const url = current?.url;
+
   useEffect(() => {
-    let active = true,
-      blobUrl = '';
-    setUrl('');
-    setUnavailable(false);
-    if (!item.photo_path) return;
-    const missing = () => {
-      if (active) setUnavailable(true);
+    if (!path || nearViewport || !holder.current) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setNearViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setNearViewport(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '160px 0px' },
+    );
+    observer.observe(holder.current);
+    return () => observer.disconnect();
+  }, [path, nearViewport]);
+
+  useEffect(() => {
+    if (!path || !nearViewport) return;
+    let active = true;
+    let blobUrl: string | undefined;
+    const show = (url: string | null) => {
+      if (active) setPhoto({ path, scope: urls, demo, url });
     };
+
     if (demo) {
-      readDemoFile(item.photo_path)
+      void readDemoFile(path)
         .then((blob) => {
-          if (active && blob) {
-            blobUrl = URL.createObjectURL(blob);
-            setUrl(blobUrl);
-          } else missing();
+          if (!active) return;
+          if (blob) blobUrl = URL.createObjectURL(blob);
+          show(blobUrl ?? null);
         })
-        .catch(missing);
+        .catch(() => show(null));
     } else {
-      browserClient()
-        .storage.from('tracker-private')
-        .createSignedUrl(item.photo_path, 600)
-        .then(({ data }) => {
-          if (active && data) setUrl(data.signedUrl);
-          else missing();
-        })
-        .catch(missing);
+      void urls?.get(path).then(show);
     }
     return () => {
       active = false;
       if (blobUrl) URL.revokeObjectURL(blobUrl);
     };
-  }, [item.photo_path, demo]);
+  }, [path, demo, urls, nearViewport]);
+
   return (
     <div
+      ref={holder}
       className={`item-photo tone-${item.category === 'Bottoms' ? 1 : item.category === 'Outerwear' ? 2 : 3}`}
     >
       {url ? (
@@ -58,8 +88,8 @@ export function ItemPhoto({
           alt={item.title}
           loading="lazy"
           onError={() => {
-            setUrl('');
-            setUnavailable(true);
+            if (path) urls?.forget(path, url);
+            setPhoto((shown) => (shown?.url === url ? { ...shown, url: null } : shown));
           }}
         />
       ) : (
@@ -70,8 +100,8 @@ export function ItemPhoto({
             <Camera size={25} strokeWidth={1} />
           )}
           <span>
-            {variant === 'stock' && item.photo_path
-              ? unavailable
+            {variant === 'stock' && path
+              ? current
                 ? 'Photo unavailable'
                 : 'Loading photo…'
               : 'No photo yet'}

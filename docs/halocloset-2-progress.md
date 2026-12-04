@@ -2,20 +2,21 @@
 
 ## Baseline and review order
 
-The canonical private repository is [ezcodeofc/halocloset-tracker](https://github.com/ezcodeofc/halocloset-tracker). The production tracker is [halocloset-tracker.vercel.app](https://halocloset-tracker.vercel.app). It carries the sanitised Edit sale release source `dc7c9e50b7751a504eb447002f65335ce5d8d2c8`. Stable `main` is `8b924528734fcb676c82a9b186f00fcfe2482790`. The tracker uses Next.js 16.4.6, Supabase and Vercel Hobby. The manual release workflow keeps Vercel disconnected from Git. [Production baseline](production-baseline.md) · [Release workflow](../README.md#prepare-an-explicitly-approved-production-release)
+The canonical private repository is [ezcodeofc/halocloset-tracker](https://github.com/ezcodeofc/halocloset-tracker). The production tracker at [halocloset-tracker.vercel.app](https://halocloset-tracker.vercel.app) serves the original tracker with the photo egress hotfix. Stable `main` is `15b18d3417ec053a02788455184975a2d924d1a9`. The tracker uses Next.js 16.4.6, Supabase and Vercel Hobby. The manual release workflow keeps Vercel disconnected from Git. [Original production baseline](production-baseline.md) · [Hotfix release and integration](phase-5c-egress-integration.md) · [Release workflow](../README.md#prepare-an-explicitly-approved-production-release)
 
-| Phase                            | Status           | Exact source                                                                  | Draft review and dependency                                             |
-| -------------------------------- | ---------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| 1 · Canonical migration          | Approved         | `main` · `8b924528734fcb676c82a9b186f00fcfe2482790`                           | Stable baseline                                                         |
-| 2 · Design preview               | Approved         | `ezcodeofc/halocloset-2-ui` · `92ffdbcb06497954abac889ccf9d1cd840137f5b`      | PR [#1](https://github.com/ezcodeofc/halocloset-tracker/pull/1) → main  |
-| 2.1 · Financial clarity          | Approved         | `ezcodeofc/halocloset-2-ui` · `8aee6aa2ddd1863fc8f3f291568138ae3f0ffc0a`      | PR [#1](https://github.com/ezcodeofc/halocloset-tracker/pull/1)         |
-| 3 · Home                         | Approved         | `ezcodeofc/halocloset-2-home` · `13e12d2c37df58e485f4cee4f5455615d33c8561`    | PR [#2](https://github.com/ezcodeofc/halocloset-tracker/pull/2) → UI    |
-| 4A · Stock and Add Stock         | Approved         | `ezcodeofc/halocloset-2-stock` · `8559e9594a6063b32b1c66457a038676b0c18dfc`   | PR [#3](https://github.com/ezcodeofc/halocloset-tracker/pull/3) → Home  |
-| 4A.1 · Mobile Stock refinement   | Approved         | `ezcodeofc/halocloset-2-stock` · `01bb8e992900d87777636d9e353090e3030b4aff`   | PR [#3](https://github.com/ezcodeofc/halocloset-tracker/pull/3)         |
-| 4B · Sales                       | Approved         | `ezcodeofc/halocloset-2-sales` · `0059fd795861125394ae07e1ef35f2d0dcc213b1`   | PR [#4](https://github.com/ezcodeofc/halocloset-tracker/pull/4) → Stock |
-| 4C · More, Expenses and Settings | Approved         | `ezcodeofc/halocloset-2-more` · `10bd35d31dd069fd46292cc5830816fdf735de79`    | PR [#5](https://github.com/ezcodeofc/halocloset-tracker/pull/5) → Sales |
-| 5A · Financial Reports           | Approved         | `ezcodeofc/halocloset-2-reports` · `cbb22ce2cedcd83ec5e99b2fa229474362b6122f` | PR [#6](https://github.com/ezcodeofc/halocloset-tracker/pull/6) → More  |
-| 5B · Business Insights           | Ready for review | `ezcodeofc/halocloset-2-insights` · stacked on the approved 5A commit         | [Business Insights review](phase-5b-insights.md) → Reports              |
+| Phase                            | Status           | Exact source                                                                               | Draft review and dependency                                               |
+| -------------------------------- | ---------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| 1 · Canonical migration          | Approved         | `main` · `8b924528734fcb676c82a9b186f00fcfe2482790`                                        | Stable baseline                                                           |
+| 2 · Design preview               | Approved         | `ezcodeofc/halocloset-2-ui` · `92ffdbcb06497954abac889ccf9d1cd840137f5b`                   | PR [#1](https://github.com/ezcodeofc/halocloset-tracker/pull/1) → main    |
+| 2.1 · Financial clarity          | Approved         | `ezcodeofc/halocloset-2-ui` · `8aee6aa2ddd1863fc8f3f291568138ae3f0ffc0a`                   | PR [#1](https://github.com/ezcodeofc/halocloset-tracker/pull/1)           |
+| 3 · Home                         | Approved         | `ezcodeofc/halocloset-2-home` · `13e12d2c37df58e485f4cee4f5455615d33c8561`                 | PR [#2](https://github.com/ezcodeofc/halocloset-tracker/pull/2) → UI      |
+| 4A · Stock and Add Stock         | Approved         | `ezcodeofc/halocloset-2-stock` · `8559e9594a6063b32b1c66457a038676b0c18dfc`                | PR [#3](https://github.com/ezcodeofc/halocloset-tracker/pull/3) → Home    |
+| 4A.1 · Mobile Stock refinement   | Approved         | `ezcodeofc/halocloset-2-stock` · `01bb8e992900d87777636d9e353090e3030b4aff`                | PR [#3](https://github.com/ezcodeofc/halocloset-tracker/pull/3)           |
+| 4B · Sales                       | Approved         | `ezcodeofc/halocloset-2-sales` · `0059fd795861125394ae07e1ef35f2d0dcc213b1`                | PR [#4](https://github.com/ezcodeofc/halocloset-tracker/pull/4) → Stock   |
+| 4C · More, Expenses and Settings | Approved         | `ezcodeofc/halocloset-2-more` · `10bd35d31dd069fd46292cc5830816fdf735de79`                 | PR [#5](https://github.com/ezcodeofc/halocloset-tracker/pull/5) → Sales   |
+| 5A · Financial Reports           | Approved         | `ezcodeofc/halocloset-2-reports` · `cbb22ce2cedcd83ec5e99b2fa229474362b6122f`              | PR [#6](https://github.com/ezcodeofc/halocloset-tracker/pull/6) → More    |
+| 5B · Business Insights           | Approved         | `ezcodeofc/halocloset-2-insights` · `1488b51ed0ea79f7dd482e809198d3fe754015e3`             | PR [#7](https://github.com/ezcodeofc/halocloset-tracker/pull/7) → Reports |
+| 5C · Photo egress integration    | Ready for review | `ezcodeofc/halocloset-2-egress-integration` · merges approved Phase 5B and production main | [Integration review](phase-5c-egress-integration.md) → Insights           |
 
 ## Financial definitions
 
@@ -42,9 +43,10 @@ The approved fixture is £1,600 sales, £885 sold-item profit, £850 overall pro
 
 ## Acceptance and remaining phases
 
-- Physical iPhone checks for native date and decimal keyboards, camera/gallery, safe areas and dialog scrolling. Carry forward the physical Android camera/gallery checks.
+- The released hotfix passed native iPhone camera and gallery checks in the synthetic demo. Verify those inputs in the Phase 5C redesign alongside native date and decimal keyboards, safe areas, dialog scrolling and VoiceOver. Physical Android camera and gallery checks remain open.
 - Connected private Storage upload and signed-link acceptance against an authorised isolated project with synthetic workspaces. Production deployments, database migrations, permissions and live-data checks require separate approval for the named target and scope.
 - Expense editing, deletion, categorisation and receipts are possible later additions. Paid dates and manual entries drive current expense reports.
 - Phase 5A gives Reports one inclusive date range for monthly Profit, Sales, Spending and Received, period totals, expense history and exports. Current stock and payout balances follow the workspace independently. [Reports design and validation](phase-5a-reports.md)
 - Phase 5B adds period sales and sold-item profit by platform, current stock age by purchase date and the monthly financial summary CSV. [Business Insights design and validation](phase-5b-insights.md)
-- Phase 6 Self Assessment follows Phase 5B review. Tax adjustments, filing and marketplace statement reconciliation require separate specifications.
+- Phase 5C brings the released photo compression and private signed URL cache to the redesign. [Integration design and validation](phase-5c-egress-integration.md)
+- Phase 6 Self Assessment follows approval of the Phase 5C checkpoint. Tax adjustments, filing and marketplace statement reconciliation require separate specifications.
