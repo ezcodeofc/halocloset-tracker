@@ -138,8 +138,8 @@ function flowFor<Key>(groups: Map<Key, Flow>, key: Key) {
 // Apply each dated entry to the period and, for Reports, to its month and sale channel.
 export function account(
   snapshot: Snapshot,
-  start: string,
-  end: string,
+  start = '0000-01-01',
+  end = '9999-12-31',
   monthFor?: (day: string) => string,
 ) {
   const data = activeInventory(snapshot);
@@ -148,9 +148,11 @@ export function account(
   const months = new Map<string, Flow>();
   const platforms = new Map<string | null, Flow>();
   let unpaid = 0;
+  let hasActivity = false;
 
   function book(day: string | null, apply: (flow: Flow) => void, channel?: string | null) {
     if (!day || !inRange(day, start, end)) return;
+    hasActivity = true;
     apply(period);
     if (!monthFor) return;
     apply(flowFor(months, monthFor(day)));
@@ -213,10 +215,11 @@ export function account(
     },
     months,
     platforms,
+    hasActivity,
   };
 }
 
-export function totals(data: Snapshot, start = '0000-01-01', end = '9999-12-31') {
+export function totals(data: Snapshot, start?: string, end?: string) {
   return account(data, start, end).figures;
 }
 export function csv(headers: string[], rows: (string | number | null)[][]): string {

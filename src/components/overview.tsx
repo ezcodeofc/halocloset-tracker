@@ -1,5 +1,8 @@
+'use client';
+
 import { ArrowUpRight, ChevronDown, ChevronRight, List, ReceiptText } from 'lucide-react';
-import { overviewFigures, money } from '@/lib/overview';
+import { useState } from 'react';
+import { money, overviewPeriods, overviewPeriodSummary, type OverviewPeriod } from '@/lib/overview';
 import type { Snapshot } from '@/lib/types';
 import styles from './overview.module.css';
 
@@ -14,26 +17,44 @@ export function OverviewFigures({
   data,
   annualReport,
   history,
+  asOf,
 }: {
   data: Snapshot;
   annualReport: { label: string; detail: string; open: () => void };
   history: () => void;
+  asOf?: Date;
 }) {
-  const figures = overviewFigures(data);
+  const [period, setPeriod] = useState<OverviewPeriod>('all');
+  const { figures, emptyMessage } = overviewPeriodSummary(data, period, asOf);
+  const allTime = period === 'all';
 
   return (
     <div className={styles.finance}>
       <div className={styles.overviewGrid}>
+        <div role="group" aria-label="Overview period" className={styles.periodSelector}>
+          {(Object.keys(overviewPeriods) as OverviewPeriod[]).map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={period === option}
+              onClick={() => setPeriod(option)}
+            >
+              {overviewPeriods[option]}
+            </button>
+          ))}
+        </div>
         <section className={styles.hero} aria-labelledby="profit-label">
           <h2 id="profit-label">Overall profit</h2>
-          <p className={styles.heroAmount}>{money(figures.profitAfterExpenses)}</p>
+          <p className={styles.heroAmount} aria-live="polite">
+            {money(figures.profitAfterExpenses)}
+          </p>
           <p className={styles.heroNote}>What you’ve made after costs and expenses.</p>
-          <button type="button" className={styles.heroLink} onClick={history}>
-            <span>All time</span>
-            <span>
+          <div className={styles.heroFooter}>
+            <span>{overviewPeriods[period]}</span>
+            <button type="button" className={styles.heroLink} onClick={history}>
               Monthly activity <ArrowUpRight aria-hidden="true" size={17} />
-            </span>
-          </button>
+            </button>
+          </div>
         </section>
 
         <div className={styles.stack}>
@@ -47,7 +68,10 @@ export function OverviewFigures({
                 ['Profit on sold items', figures.profit],
               ]}
             />
-            {!data.sales.length && <p className={styles.inlineEmpty}>No sales recorded yet.</p>}
+            {emptyMessage && <p className={styles.inlineEmpty}>{emptyMessage}</p>}
+            {allTime && !data.sales.length && (
+              <p className={styles.inlineEmpty}>No sales recorded yet.</p>
+            )}
           </section>
           <section className={`${styles.surface} ${styles.summaryCard}`} aria-label="Spending">
             <MoneyRows
@@ -59,7 +83,7 @@ export function OverviewFigures({
           </section>
         </div>
 
-        <FinancialBreakdown figures={figures} />
+        <FinancialBreakdown figures={figures} allTime={allTime} />
         <button
           type="button"
           className={`${styles.surface} ${styles.rowButton} ${styles.overviewAction}`}
@@ -96,8 +120,15 @@ function MoneyRows({
   );
 }
 
-function FinancialBreakdown({ figures }: { figures: ReturnType<typeof overviewFigures> }) {
-  const comparablePayouts = figures.recovered >= 0 && figures.unpaid >= 0 && figures.netPayouts > 0;
+function FinancialBreakdown({
+  figures,
+  allTime,
+}: {
+  figures: ReturnType<typeof overviewPeriodSummary>['figures'];
+  allTime: boolean;
+}) {
+  const comparablePayouts =
+    allTime && figures.recovered >= 0 && figures.unpaid >= 0 && figures.netPayouts > 0;
   const difference = contextualPounds.format(Math.abs(figures.cash) / 100);
   const cashExplanation =
     figures.cash < 0
@@ -155,7 +186,7 @@ function FinancialBreakdown({ figures }: { figures: ReturnType<typeof overviewFi
             <div>
               <dt>
                 <i className={styles.awaitingFill} aria-hidden="true" />
-                Awaiting payout
+                Current awaiting payout
               </dt>
               <dd>{money(figures.unpaid)}</dd>
             </div>
@@ -177,9 +208,9 @@ function FinancialBreakdown({ figures }: { figures: ReturnType<typeof overviewFi
             ]}
           />
           <p>
-            Stock spending includes all recorded purchases and acquisition costs. Other selling
-            costs include postage and packaging. Platform fees already come out of payouts, so they
-            don’t count again here.
+            Stock spending includes recorded purchases and acquisition costs for the period. Other
+            selling costs include postage and packaging. Platform fees already come out of payouts,
+            so they don’t count again here.
           </p>
         </section>
 
@@ -205,18 +236,24 @@ function FinancialBreakdown({ figures }: { figures: ReturnType<typeof overviewFi
         <section aria-labelledby="stock-cash">
           <h2 id="stock-cash">Stock and cash</h2>
           <MoneyRows rows={[['Money in unsold stock', figures.stockCost]]} />
-          <p>What you paid for stock you still hold, including items returned to stock.</p>
+          <p>Current cost of stock you still hold, including items returned to stock.</p>
           <div className={styles.cashSummary}>
-            <h3>Overall cash position</h3>
+            <h3>{allTime ? 'Overall cash position' : 'Net cash movement'}</h3>
             <strong className={figures.cash < 0 ? styles.negative : undefined}>
               {money(figures.cash)}
             </strong>
-            <p>{cashExplanation}</p>
+            <p>
+              {allTime
+                ? cashExplanation
+                : 'Recorded money received minus money spent in this period.'}
+            </p>
           </div>
-          <p>
-            Cash position tracks recorded money in and out of the business. Your bank balance may
-            differ. Payouts still due are shown under Sales and payouts.
-          </p>
+          {allTime && (
+            <p>
+              Cash position tracks recorded money in and out of the business. Your bank balance may
+              differ. Payouts still due are shown under Sales and payouts.
+            </p>
+          )}
         </section>
       </div>
     </details>
