@@ -242,6 +242,70 @@ test('empty, stock, corrected price, sale, expense and Edit sale refresh Home', 
   await expect(spending(page)).toHaveText(['£25.00', '£60.00']);
 });
 
+test('Overview period buttons keep workspace balances and records while updating dated amounts', async ({
+  page,
+}) => {
+  const data = example();
+  data.expenses[0].spent_on = '2026-12-01';
+  data.expenses.push({
+    ...data.expenses[0],
+    id: 'future-synthetic-expense',
+    amount_pence: 2000,
+    spent_on: '2026-12-04',
+  });
+  await openDemo(page, data);
+  const saved = await page.evaluate((key) => localStorage.getItem(key), DEMO_KEY);
+  const selector = page.getByRole('group', { name: 'Overview period' });
+  const all = selector.getByRole('button', { name: 'All time', pressed: true });
+  const month = selector.getByRole('button', { name: 'This month' });
+  const year = selector.getByRole('button', { name: 'This year' });
+  const payouts = page.getByRole('region', { name: 'Sales and payouts' });
+  const stockCash = page.getByRole('region', { name: 'Stock and cash' });
+  const payoutTrack = payouts.locator('[class*="payoutTrack"]');
+
+  await expect(profit(page)).toContainText('£830.00');
+  await breakdown(page).click();
+  await expect(payoutTrack).toBeVisible();
+  await expect(stockCash.getByRole('heading', { name: 'Overall cash position' })).toBeVisible();
+  await all.focus();
+  await page.keyboard.press('Tab');
+  await expect(month).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(month).toHaveAttribute('aria-pressed', 'true');
+  await expect(month).toBeFocused();
+  await expect(profit(page)).toContainText('−£35.00');
+  await expect(profit(page).getByText('This month', { exact: true })).toBeVisible();
+  await expect(stockCash.getByRole('heading', { name: 'Net cash movement' })).toBeVisible();
+  await expect(stockCash).toContainText('−£35.00');
+  await expect(payoutTrack).toHaveCount(0);
+  await expect(payouts).toContainText('£855.00');
+  await expect(stockCash).toContainText('£250.00');
+
+  await year.click();
+  await expect(year).toHaveAttribute('aria-pressed', 'true');
+  await expect(profit(page)).toContainText('£850.00');
+  await expect(profit(page).getByText('This year', { exact: true })).toBeVisible();
+  await expect(payouts).toContainText('£665.00');
+  await expect(payouts).toContainText('£855.00');
+  await expect(stockCash).toContainText('£250.00');
+  await expect(payoutTrack).toHaveCount(0);
+  expect(await page.evaluate((key) => localStorage.getItem(key), DEMO_KEY)).toBe(saved);
+});
+
+test('Overview distinguishes an empty period from a workspace without recorded activity', async ({
+  page,
+}) => {
+  await openDemo(page, example());
+  const selector = page.getByRole('group', { name: 'Overview period' });
+  await selector.getByRole('button', { name: 'This month' }).click();
+  await expect(
+    page.getByText('No activity recorded in this period.', { exact: true }),
+  ).toBeVisible();
+  await openDemo(page, emptyDemo());
+  await selector.getByRole('button', { name: 'This month' }).click();
+  await expect(page.getByText('No activity recorded yet.', { exact: true })).toBeVisible();
+});
+
 test('negative net receipts remain visible while the proportional chart is omitted', async ({
   page,
 }) => {

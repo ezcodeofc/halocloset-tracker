@@ -7,6 +7,7 @@ import type { Snapshot } from '@/lib/types';
 import styles from './preview.module.css';
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
+const previewDate = new Date('2026-12-03T12:00:00Z');
 export function formatDate(date: string) {
   return dateFormat.format(new Date(`${date}T00:00:00Z`));
 }
@@ -37,6 +38,7 @@ export function Overview({
       <OverviewFigures
         data={data}
         history={history}
+        asOf={previewDate}
         annualReport={{
           label: 'Self Assessment',
           detail: 'View sample tax-year summary',

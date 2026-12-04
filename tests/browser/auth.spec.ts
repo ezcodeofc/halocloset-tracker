@@ -124,6 +124,28 @@ async function login(page: Page) {
   await page.getByLabel('Password', { exact: true }).fill('fixture password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
+
+test('switching Overview periods uses the loaded snapshot without Supabase calls', async ({
+  page,
+}) => {
+  const calls = await fixture(page);
+  await login(page);
+  await expect(page.getByRole('heading', { name: 'Overall profit' })).toBeVisible();
+  expect(calls.some(({ path }) => path.startsWith('/rest/v1/'))).toBe(true);
+  const count = calls.length;
+  const commands: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/command') commands.push(request.method());
+  });
+  const selector = page.getByRole('group', { name: 'Overview period' });
+  for (const name of ['This month', 'This year', 'All time']) {
+    const button = selector.getByRole('button', { name });
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+  }
+  expect(calls).toHaveLength(count);
+  expect(commands).toEqual([]);
+});
 async function more(page: Page, info: TestInfo) {
   const nav = page.getByRole('navigation', {
     name: info.project.name === 'desktop' ? 'Main navigation' : 'Mobile navigation',
