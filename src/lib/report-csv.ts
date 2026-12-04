@@ -1,4 +1,4 @@
-import { csv, inRange, profit } from './money';
+import { csv, exactPounds, inRange, profit } from './money';
 import { activeInventory } from './inventory';
 import { periodReport, saleReportDates, type ReportMonth, type ReportRange } from './reporting';
 import type { Snapshot } from './types';
@@ -31,16 +31,6 @@ const monthlyColumns = [
   ['money_received_gbp', 'recovered'],
   ['net_cash_movement_gbp', 'cash'],
 ] as const;
-
-function exactPounds(pence: number) {
-  const absolute = Math.abs(pence);
-  return (
-    (pence < 0 ? '-' : '') +
-    Math.floor(absolute / 100) +
-    '.' +
-    String(absolute % 100).padStart(2, '0')
-  );
-}
 
 function monthlyReportCSV(months: ReportMonth[]) {
   return csv(

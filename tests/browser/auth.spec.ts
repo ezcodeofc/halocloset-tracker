@@ -264,9 +264,10 @@ test('workspace switch reloads the selected workspace in both directions', async
     await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
   }
 });
-test('Home and Reports hide previous figures while switching and after a failed load', async ({
+test('Home, Reports and Self Assessment isolate figures during workspace switches and failed loads', async ({
   page,
 }, info) => {
+  await page.clock.setFixedTime(new Date('2026-12-04T12:00:00Z'));
   await fixture(page);
   await page.route('**/rest/v1/{purchase_lots,inventory_items}?*', async (route) => {
     const url = new URL(route.request().url());
@@ -309,6 +310,7 @@ test('Home and Reports hide previous figures while switching and after a failed 
       json: [
         {
           id: 'fixture-expense',
+          workspace_id: scope === `eq.${workspaceId}` ? workspaceId : invitedWorkspace,
           title: 'Sample expense',
           spent_on: '2026-11-02',
           amount_pence: scope === `eq.${workspaceId}` ? 1100 : 2200,
@@ -324,13 +326,22 @@ test('Home and Reports hide previous figures while switching and after a failed 
   await settings(page, info);
   await page.getByRole('button', { name: 'Accept invitation' }).click();
   await expect(profit).toContainText('−£22.00');
-  const openReports = async () => {
-    await page
+  const openMore = () =>
+    page
       .getByRole('navigation', {
         name: info.project.name === 'desktop' ? 'Main navigation' : 'Mobile navigation',
       })
       .getByRole('button', { name: 'More', exact: true })
       .click();
+  const openAssessment = async () => {
+    await openMore();
+    await page
+      .getByRole('main')
+      .getByRole('button', { name: /^Self Assessment/ })
+      .click();
+  };
+  const openReports = async () => {
+    await openMore();
     await page
       .getByRole('main')
       .getByRole('button', { name: /^Reports/ })
@@ -346,6 +357,10 @@ test('Home and Reports hide previous figures while switching and after a failed 
   await expect(report.getByRole('definition').last()).toHaveText('−£22.00');
   await stock.locator(':scope > summary').click();
   await expect(stock.getByRole('definition')).toHaveText(['1', '£27.50']);
+  await openAssessment();
+  const assessment = page.getByRole('region', { name: 'Provisional business loss before tax' });
+  const assessmentExport = page.getByRole('link', { name: 'Download annual summary CSV' });
+  await expect(assessment).toContainText('−£49.50');
   if (info.project.name !== 'desktop') await settings(page, info);
   hold = true;
   fail = true;
@@ -356,6 +371,8 @@ test('Home and Reports hide previous figures while switching and after a failed 
   await expect(profit).toHaveCount(0);
   await expect(report).toHaveCount(0);
   await expect(insights).toHaveCount(0);
+  await expect(assessment).toHaveCount(0);
+  await expect(assessmentExport).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Monthly financial summary/ })).toHaveCount(0);
   await expect(page.getByText('−£22.00', { exact: true })).toHaveCount(0);
   release();
@@ -363,6 +380,8 @@ test('Home and Reports hide previous figures while switching and after a failed 
   await expect(profit).toHaveCount(0);
   await expect(report).toHaveCount(0);
   await expect(insights).toHaveCount(0);
+  await expect(assessment).toHaveCount(0);
+  await expect(assessmentExport).toHaveCount(0);
   hold = false;
   fail = false;
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
@@ -372,6 +391,9 @@ test('Home and Reports hide previous figures while switching and after a failed 
   await expect(report.getByRole('definition').last()).toHaveText('−£11.00');
   await stock.locator(':scope > summary').click();
   await expect(stock.getByRole('definition')).toHaveText(['1', '£13.50']);
+  await openAssessment();
+  await expect(assessment).toContainText('−£24.50');
+  await expect(page.getByText('−£49.50', { exact: true })).toHaveCount(0);
 });
 
 test('signing out clears private account state in another open tab', async ({

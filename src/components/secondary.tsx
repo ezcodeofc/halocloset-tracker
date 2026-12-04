@@ -8,6 +8,7 @@ import {
   Package,
   Plus,
   Receipt,
+  ClipboardList,
   CalendarDays,
   Settings,
   ShieldCheck,
@@ -53,7 +54,7 @@ function SettingsRow({
 }
 
 export type MoreDestination =
-  'expenses' | 'reports' | 'bundles' | 'appearance' | 'settings' | 'account';
+  'expenses' | 'reports' | 'self-assessment' | 'bundles' | 'appearance' | 'settings' | 'account';
 
 export function More({
   demo,
@@ -92,6 +93,12 @@ export function More({
             label="Tax-year reports"
             description="UK tax-year date ranges"
             onClick={taxReports}
+          />
+          <SettingsRow
+            icon={ClipboardList}
+            label="Self Assessment"
+            description="Annual summary for your tax return"
+            onClick={() => go('self-assessment')}
           />
           <SettingsRow
             icon={Package}

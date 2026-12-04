@@ -114,35 +114,31 @@ test.describe('local sample experience', () => {
     ).toEqual([]);
   });
 
-  test('year selector changes dates and sample CSV, and checklist stays separate by year', async ({
+  test('the Self Assessment entry uses the shared calculation and annual export', async ({
     page,
   }) => {
+    await page.clock.setFixedTime(new Date('2026-12-04T12:00:00Z'));
     await page.goto(route);
     await page.getByRole('button', { name: /Self Assessment/ }).click();
     await expect(page.getByRole('heading', { name: 'Self Assessment', level: 1 })).toBeFocused();
-    await expect(page.getByText('6 April 2026 – 5 April 2027')).toBeVisible();
-    await expect(page.getByText('£4,230.00', { exact: true })).toBeVisible();
-    const statement = page.getByRole('checkbox', { name: 'Reconcile platform statements' });
-    await statement.check();
-    await page.getByLabel('Tax year', { exact: true }).selectOption('2025');
-    await expect(statement).not.toBeChecked();
-    await expect(page.getByText('6 April 2025 – 5 April 2026')).toBeVisible();
-    await expect(page.getByText('£3,340.00', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: /Export tax year records/ }).click();
-    const dialog = page.getByRole('dialog', { name: 'Export tax year records' });
+    const taxYearDates = page.getByRole('strong').filter({ hasText: /6 April .* – 5 April / });
+    await expect(taxYearDates).toHaveText('6 April 2026 – 5 April 2027');
+    const profit = page.getByRole('region', { name: 'Provisional business profit before tax' });
+    await expect(profit).toContainText('£600.00');
+    await page.getByLabel('UK tax year', { exact: true }).selectOption('2025');
+    await expect(taxYearDates).toHaveText('6 April 2025 – 5 April 2026');
+    await expect(page.getByText(/No sales or costs are recorded/)).toBeVisible();
     const downloadPromise = page.waitForEvent('download');
-    await dialog.getByRole('link', { name: 'Download sample CSV' }).click();
+    await page.getByRole('link', { name: 'Download annual summary CSV' }).click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toBe('halocloset-sample-tax-year-2025.csv');
+    expect(download.suggestedFilename()).toBe('halocloset-self-assessment-2025-26.csv');
     const downloadPath = await download.path();
     expect(downloadPath).toBeTruthy();
     const contents = await readFile(downloadPath!, 'utf8');
-    expect(contents).toContain('Synthetic design sample');
-    expect(contents).toContain('"Estimated business profit before tax and adjustments","3340.00"');
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: /Export tax year records/ })).toBeFocused();
-    await page.getByLabel('Tax year', { exact: true }).selectOption('2026');
-    await expect(statement).toBeChecked();
+    expect(contents).toContain('"Period type","Completed tax year"');
+    expect(contents).toContain('"Status","No sales or costs are recorded for these dates.');
+    await page.getByLabel('UK tax year', { exact: true }).selectOption('2026');
+    await expect(profit).toContainText('£600.00');
   });
 
   test('bottom sheet validates a purchase and updates the in-memory stock and cash', async ({
@@ -197,6 +193,8 @@ test.describe('local sample experience', () => {
     page,
   }, info) => {
     test.skip(info.project.name !== 'desktop', 'The desktop project checks every requested width.');
+    test.setTimeout(60_000);
+    await page.clock.setFixedTime(new Date('2026-12-04T12:00:00Z'));
     await page.goto(route);
     await selectScenario(page, 'Large balances');
     for (const width of [375, 390, 430, 768, 1440]) {
@@ -223,10 +221,18 @@ test.describe('local sample experience', () => {
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: /Self Assessment/ }).click();
+    await expect(
+      page.getByRole('region', { name: 'Provisional business profit before tax' }),
+    ).toContainText('£6,000,000.00');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
     await accessible(page);
     await page.getByRole('button', { name: 'Light mode' }).click();
     await accessible(page);
-    await page.getByRole('button', { name: /Export tax year records/ }).click();
+    await page.locator('summary').filter({ hasText: 'Trading allowance comparison' }).click();
+    await page.locator('summary').filter({ hasText: 'Payment information' }).click();
+    await expect(page.getByRole('link', { name: 'Download annual summary CSV' })).toBeVisible();
     await accessible(page);
   });
 });

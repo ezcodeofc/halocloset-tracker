@@ -58,4 +58,4 @@ The approved fixture is £1,600 sales, £885 sold-item profit, £850 overall pro
 - Phase 5A gives Reports one inclusive date range for monthly Profit, Sales, Spending and Received, period totals, expense history and exports. Current stock and payout balances follow the workspace independently. [Reports design and validation](phase-5a-reports.md)
 - Phase 5B adds period sales and sold-item profit by platform, current stock age by purchase date and the monthly financial summary CSV. [Business Insights design and validation](phase-5b-insights.md)
 - Phase 5C brings the released photo compression and private signed URL cache to the redesign. [Integration design and validation](phase-5c-egress-integration.md)
-- Phase 6 Self Assessment starts from the consolidated feature branch. Tax adjustments, filing and marketplace statement reconciliation require separate specifications.
+- Phase 6B Self Assessment is ready for review on the temporary `ezcodeofc/halocloset-2-phase-6` branch from the consolidated checkpoint. It adds a provisional UK tax-year summary and one CSV export. [Calculation and review checkpoint](phase-6b-self-assessment.md)

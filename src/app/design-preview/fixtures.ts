@@ -1,4 +1,3 @@
-import { taxYear } from '@/lib/money';
 export { overviewFigures as overview } from '@/lib/overview';
 import type { Item, Lot, Sale, Snapshot } from '@/lib/types';
 
@@ -202,32 +201,5 @@ export function exampleSnapshot(scenario: AvailableScenario): Snapshot {
               created_at: '2026-11-16T12:00:00Z',
             },
           ],
-  };
-}
-
-const exampleYears = {
-  2026: [840_000, 320_000, 42_000, 35_000, 20_000],
-  2025: [625_000, 220_000, 31_000, 26_000, 14_000],
-} as const;
-
-export type ExampleYear = keyof typeof exampleYears;
-export const years: ExampleYear[] = [2026, 2025];
-
-export function annualExample(year: ExampleYear) {
-  const [income, stock, fees, postage, other] = exampleYears[year];
-  const expenses = stock + fees + postage + other;
-  return {
-    ...taxYear(year),
-    label: `${year}/${String(year + 1).slice(2)}`,
-    income,
-    expenses,
-    estimate: income - expenses,
-    rows: [
-      ['Trading income', income],
-      ['Stock purchases', -stock],
-      ['Platform fees', -fees],
-      ['Postage and packaging', -postage],
-      ['Other recorded expenses', -other],
-    ] as const,
   };
 }

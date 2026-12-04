@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { annualExample, exampleSnapshot, overview } from '../src/app/design-preview/fixtures';
+import { exampleSnapshot, overview } from '../src/app/design-preview/fixtures';
 
 describe('design preview fixtures', () => {
   test('sales, proceeds, sold-item profit and cash reconcile after fees and reversals', () => {
@@ -60,23 +60,6 @@ describe('design preview fixtures', () => {
     expect(overview(exampleSnapshot('large'))).toMatchObject({
       profitAfterExpenses: 850_000_000,
       cash: -255_000_000,
-    });
-  });
-
-  test('tax-year samples have distinct dates and reconcile within each fixture', () => {
-    expect(annualExample(2026)).toMatchObject({
-      start: '2026-04-06',
-      end: '2027-04-05',
-      income: 840_000,
-      expenses: 417_000,
-      estimate: 423_000,
-    });
-    expect(annualExample(2025)).toMatchObject({
-      start: '2025-04-06',
-      end: '2026-04-05',
-      income: 625_000,
-      expenses: 291_000,
-      estimate: 334_000,
     });
   });
 });

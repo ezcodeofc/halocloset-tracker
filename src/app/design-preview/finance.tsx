@@ -1,17 +1,9 @@
-import {
-  ArrowDownToLine,
-  ChartNoAxesColumnIncreasing,
-  ChevronDown,
-  ChevronRight,
-  ClipboardCheck,
-  ReceiptText,
-} from 'lucide-react';
+import { ChartNoAxesColumnIncreasing, ChevronDown } from 'lucide-react';
 import type { CSSProperties } from 'react';
-import { csv, reportMonths, totals } from '@/lib/money';
+import { reportMonths, totals } from '@/lib/money';
 import { money } from '@/lib/overview';
 import { OverviewFigures } from '@/components/overview';
 import type { Snapshot } from '@/lib/types';
-import { annualExample, years, type ExampleYear } from './fixtures';
 import styles from './preview.module.css';
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
@@ -47,151 +39,12 @@ export function Overview({
         history={history}
         annualReport={{
           label: 'Self Assessment',
-          detail: '2026/27 tax year · View sample summary',
+          detail: 'View sample tax-year summary',
           open: reports,
         }}
       />
     </>
   );
-}
-
-const reviewItems = [
-  'Reconcile platform statements',
-  'Review expenses and receipts',
-  'Confirm accounting method',
-  'Review tax adjustments and allowances',
-];
-
-export function SelfAssessment({
-  year,
-  setYear,
-  reviewed,
-  toggleReview,
-  showExport,
-}: {
-  year: ExampleYear;
-  setYear: (year: ExampleYear) => void;
-  reviewed: string[];
-  toggleReview: (item: string) => void;
-  showExport: () => void;
-}) {
-  const report = annualExample(year);
-  return (
-    <>
-      <PageHeading
-        title="Self Assessment"
-        description="A sample tax-year summary of business income and expenses."
-      />
-      <div className={styles.yearField}>
-        <label className={styles.srOnly} htmlFor="tax-year">
-          Tax year
-        </label>
-        <select
-          id="tax-year"
-          value={year}
-          onChange={(event) => setYear(Number(event.target.value) as ExampleYear)}
-        >
-          {years.map((value) => (
-            <option key={value} value={value}>
-              {annualExample(value).label} tax year
-            </option>
-          ))}
-        </select>
-        <p>
-          {formatDate(report.start)} – {formatDate(report.end)}
-        </p>
-      </div>
-      <div className={styles.taxGrid}>
-        <div className={styles.stack}>
-          <section className={`${styles.hero} ${styles.taxHero}`} aria-labelledby="tax-estimate">
-            <h2 id="tax-estimate">Estimated business profit before tax</h2>
-            <p className={styles.heroAmount}>{money(report.estimate)}</p>
-            <p className={styles.heroNote}>Illustrative cash basis · Before tax adjustments</p>
-          </section>
-          <section
-            className={`${styles.surface} ${styles.taxLedger}`}
-            aria-labelledby="ledger-title"
-          >
-            <h2 id="ledger-title">Income and expenses</h2>
-            <dl className={styles.ledger}>
-              {report.rows.map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{money(value)}</dd>
-                </div>
-              ))}
-              <div className={styles.ledgerTotal}>
-                <dt>Total recorded expenses</dt>
-                <dd>{money(report.expenses)}</dd>
-              </div>
-            </dl>
-          </section>
-        </div>
-        <div className={styles.stack}>
-          <section
-            className={`${styles.surface} ${styles.checklist}`}
-            aria-labelledby="checklist-title"
-          >
-            <span className={`${styles.rowIcon} ${styles.checklistIcon}`}>
-              <ClipboardCheck size={20} aria-hidden="true" />
-            </span>
-            <h2 id="checklist-title">Before you submit</h2>
-            <p>Review the records behind the figures.</p>
-            {reviewItems.map((label) => (
-              <label key={label}>
-                <input
-                  type="checkbox"
-                  checked={reviewed.includes(label)}
-                  onChange={() => toggleReview(label)}
-                />
-                {label}
-              </label>
-            ))}
-          </section>
-          <div className={styles.taxExport}>
-            <button
-              type="button"
-              className={`${styles.surface} ${styles.rowButton}`}
-              onClick={(event) => {
-                event.currentTarget.focus({ preventScroll: true });
-                showExport();
-              }}
-            >
-              <span className={styles.rowIcon}>
-                <ArrowDownToLine size={20} aria-hidden="true" />
-              </span>
-              <span>
-                <strong>Export tax year records</strong>
-                <small>Annual sample summary · CSV</small>
-              </span>
-              <ChevronRight size={17} aria-hidden="true" />
-            </button>
-            <p>
-              Sample figures for design review. Confirm your records and accounting method before
-              filing.
-            </p>
-          </div>
-        </div>
-      </div>
-    </>
-  );
-}
-
-export function annualCsv(year: ExampleYear) {
-  const report = annualExample(year);
-  const content = csv(
-    ['Description', 'Value'],
-    [
-      ['Dataset', 'Synthetic design sample'],
-      ['Tax year start', report.start],
-      ['Tax year end', report.end],
-      ['Accounting method assumption', 'Illustrative cash basis'],
-      ...report.rows.map(([label, amount]) => [label, (amount / 100).toFixed(2)]),
-      ['Total recorded expenses', (report.expenses / 100).toFixed(2)],
-      ['Estimated business profit before tax and adjustments', (report.estimate / 100).toFixed(2)],
-    ],
-  );
-  return `data:text/csv;charset=utf-8,${encodeURIComponent(content)}`;
 }
 
 export function History({ data }: { data: Snapshot }) {

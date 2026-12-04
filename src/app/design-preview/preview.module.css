@@ -9,7 +9,6 @@
   --hero: #2b394d;
   --hero-text: #fbfaf8;
   --hero-quiet: #e0e7ee;
-  --hero-line: #697789;
   --accent: #33465c;
   --accent-text: #fbfaf8;
   --icon-bg: #eaf0ed;
@@ -52,7 +51,6 @@
   --hero: #30445d;
   --hero-text: #fcfcfa;
   --hero-quiet: #e0e9f3;
-  --hero-line: #75889d;
   --accent: #afc7df;
   --accent-text: #182532;
   --icon-bg: #303e3a;
@@ -222,55 +220,13 @@
   color: var(--quiet);
 }
 
-.taxGrid,
-.stack {
-  display: grid;
-  gap: var(--gap);
-  align-content: start;
-  min-width: 0;
-}
-
-.hero,
 .surface {
   min-width: 0;
-  border: 1px solid transparent;
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-}
-
-.hero {
-  background: var(--hero);
-  color: var(--hero-text);
-  padding: var(--card-pad);
-}
-
-.hero h2,
-.heroNote {
-  color: var(--hero-quiet);
-}
-
-.shell .heroAmount {
-  font-weight: 650;
-  letter-spacing: -0.052em;
-  line-height: 1.04;
-  overflow-wrap: anywhere;
-}
-
-.heroAmount {
-  margin-block: 6px;
-  font-size: clamp(37px, 10.7vw, 59px);
-}
-
-.heroNote {
-  font-size: 13px;
-}
-
-.surface {
   background: var(--surface);
-  border-color: var(--border);
 }
 
-.checklist,
-.taxLedger,
 .message,
 .history {
   padding: var(--card-pad);
@@ -386,20 +342,6 @@
   color: var(--quiet);
 }
 
-.yearField {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  align-items: start;
-  margin-block: 0 13px;
-}
-
-.yearField p,
-.taxExport > p {
-  color: var(--quiet);
-  font-size: 13px;
-}
-
 .shell :is(select, .form input) {
   min-height: 46px;
   border: 1px solid var(--control);
@@ -410,56 +352,11 @@
   font-size: 16px;
 }
 
-.shell .yearField select {
-  width: 100%;
-  max-width: 328px;
-}
-
 .ledger {
   display: grid;
   gap: 8px;
   margin-top: 10px;
   font-size: 13px;
-}
-
-.ledger .ledgerTotal {
-  margin-top: 3px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-  font-weight: 650;
-}
-
-.checklist p {
-  margin-block: 4px 5px;
-  color: var(--quiet);
-  font-size: 13px;
-}
-
-.checklistIcon {
-  display: none;
-}
-
-.checklist label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 13px;
-}
-
-.checklist input {
-  width: 17px;
-  height: 17px;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  accent-color: var(--accent);
-}
-
-.taxExport > p {
-  padding: 9px 3px 0;
 }
 
 .history section + section {
@@ -775,10 +672,6 @@
     margin-top: 5px;
   }
 
-  .shell .yearField select {
-    max-width: none;
-  }
-
   .shell :global(.modal[open]) {
     align-items: end;
     padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
@@ -828,20 +721,5 @@
 
   .pageHeading p {
     font-size: 16px;
-  }
-
-  .taxGrid {
-    grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
-  }
-
-  .heroAmount {
-    margin-block: 9px;
-  }
-
-  .checklistIcon {
-    display: grid;
-    width: 40px;
-    height: 40px;
-    margin-bottom: 12px;
   }
 }

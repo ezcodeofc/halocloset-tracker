@@ -17,24 +17,11 @@ import {
   UserRound,
 } from 'lucide-react';
 import Modal from '@/components/modal';
+import SelfAssessment from '@/components/self-assessment';
 import { pence } from '@/lib/money';
 import type { Item, Sale, SaleLine, Snapshot } from '@/lib/types';
-import {
-  examplePurchase,
-  exampleSnapshot,
-  scenarios,
-  type ExampleYear,
-  type Scenario,
-} from './fixtures';
-import {
-  annualCsv,
-  formatDate,
-  History,
-  money,
-  Overview,
-  PageHeading,
-  SelfAssessment,
-} from './finance';
+import { examplePurchase, exampleSnapshot, scenarios, type Scenario } from './fixtures';
+import { formatDate, History, money, Overview, PageHeading } from './finance';
 import styles from './preview.module.css';
 
 const navigation = [
@@ -47,7 +34,7 @@ const navigation = [
 
 type View = Exclude<(typeof navigation)[number]['value'], 'add'> | 'assessment' | 'history';
 type Sheet =
-  | { kind: 'workspace' | 'add' | 'export' }
+  | { kind: 'workspace' | 'add' }
   | { kind: 'stock'; item: Item }
   | { kind: 'sale'; sale: Sale; line: SaleLine; item: Item };
 type Purchase = ReturnType<typeof examplePurchase>;
@@ -230,8 +217,6 @@ export default function DesignPreview() {
   const [loading, setLoading] = useState(false);
   const [added, setAdded] = useState<Purchase[]>([]);
   const [notice, setNotice] = useState('');
-  const [year, setYear] = useState<ExampleYear>(2026);
-  const [reviewed, setReviewed] = useState<Partial<Record<ExampleYear, string[]>>>({});
   const main = useRef<HTMLElement>(null);
   const previousView = useRef(view);
   const available = scenario === 'unavailable' ? null : exampleSnapshot(scenario);
@@ -269,7 +254,6 @@ export default function DesignPreview() {
   }
 
   function openFinance(target: 'assessment' | 'history', parent: 'home' | 'more') {
-    if (target === 'assessment' && parent === 'home') setYear(2026);
     setFinanceParent(parent);
     setView(target);
     setNotice('');
@@ -414,23 +398,13 @@ export default function DesignPreview() {
             {view === 'sales' && data && <Sales data={data} show={setSheet} />}
             {view === 'history' && data && <History data={data} />}
             {view === 'assessment' && (
-              <SelfAssessment
-                year={year}
-                setYear={setYear}
-                reviewed={reviewed[year] ?? []}
-                toggleReview={(item) =>
-                  setReviewed((all) => {
-                    const current = all[year] ?? [];
-                    return {
-                      ...all,
-                      [year]: current.includes(item)
-                        ? current.filter((entry) => entry !== item)
-                        : [...current, item],
-                    };
-                  })
-                }
-                showExport={() => setSheet({ kind: 'export' })}
-              />
+              <>
+                <PageHeading
+                  title="Self Assessment"
+                  description="Review your recorded income and costs for your tax return."
+                />
+                <SelfAssessment data={data} preview />
+              </>
             )}
             {view === 'more' && (
               <>
@@ -577,21 +551,6 @@ export default function DesignPreview() {
               </div>
             )}
           </dl>
-        </Modal>
-      )}
-      {sheet?.kind === 'export' && (
-        <Modal title="Export tax year records" close={() => setSheet(null)}>
-          <p>
-            Download the totals shown for this sample tax year, including the assumptions and date
-            range.
-          </p>
-          <a
-            className={styles.primary}
-            href={annualCsv(year)}
-            download={`halocloset-sample-tax-year-${year}.csv`}
-          >
-            Download sample CSV
-          </a>
         </Modal>
       )}
     </div>

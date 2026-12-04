@@ -45,6 +45,7 @@ import {
 import RecordForm, { type FormKind, labelStatus } from './forms';
 import { ItemPhoto, PhotoUrlContext } from './visuals';
 import Reports from './reports';
+import SelfAssessment from './self-assessment';
 import Home from './home';
 import Stock from './stock';
 import { AddChoice, SaleChoice, itemName } from './simple-ui';
@@ -72,6 +73,7 @@ const pageTitles: Record<Tab, string> = {
   more: 'More',
   bundles: 'Purchases & bundles',
   reports: 'Reports',
+  'self-assessment': 'Self Assessment',
   expenses: 'Expenses',
   settings: 'Workspace settings',
   appearance: 'Appearance',
@@ -903,6 +905,9 @@ export default function Tracker() {
                 {pageTitles[tab]}
               </h1>
               {tab === 'overview' && <p>Your business at a glance.</p>}
+              {tab === 'self-assessment' && (
+                <p>Review your recorded income and costs for your tax return.</p>
+              )}
             </div>
             {tab === 'inventory' && (
               <button className="primary" onClick={() => setQuick('add')}>
@@ -1204,6 +1209,14 @@ export default function Tracker() {
             </section>
           )}
 
+          {tab === 'self-assessment' && (
+            <SelfAssessment
+              key={data.workspace.id}
+              data={records}
+              busy={busy}
+              retry={() => reloadWorkspace(data.workspace.id)}
+            />
+          )}
           {tab === 'more' && (
             <More
               demo={demo}

@@ -28,6 +28,15 @@ export function gbp(value: number): string {
     (value === 0 ? 0 : value) / 100,
   );
 }
+export function exactPounds(pence: number) {
+  const absolute = Math.abs(pence);
+  return (
+    (pence < 0 ? '-' : '') +
+    Math.floor(absolute / 100) +
+    '.' +
+    String(absolute % 100).padStart(2, '0')
+  );
+}
 type SellingCosts = Pick<
   SaleLine,
   'shipping_pence' | 'fees_pence' | 'packaging_pence' | 'other_pence'
