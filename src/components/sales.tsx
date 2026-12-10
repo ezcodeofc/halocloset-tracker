@@ -158,25 +158,13 @@ export default function Sales({
   });
   return (
     <div className="sales-page">
-      <section className="sales-overview" aria-label="Workspace sales totals">
-        <div className="sales-hero">
-          <div>
-            <h2>Awaiting payout</h2>
-            <strong>{money(summary.unpaid)}</strong>
-            <p>Completed sales after recorded platform fees.</p>
-            <Amounts
-              className="sales-awaiting-profit"
-              values={[['Profit on awaiting payout items', summary.unpaidProfit, 'profit']]}
-            />
-          </div>
-          <span>All-time workspace totals</span>
-        </div>
+      <section className="sales-hero" aria-label="Workspace sales totals">
+        <h2>Awaiting payout</h2>
+        <strong>{money(summary.unpaid)}</strong>
+        <p>Money still due to you</p>
         <Amounts
-          className="sales-summary"
-          values={[
-            ['Total sales', summary.gross - summary.revenueReversed],
-            ['Profit on sold items', summary.profit, 'profit'],
-          ]}
+          className="sales-awaiting-profit"
+          values={[['Profit on awaiting payout items', summary.unpaidProfit, 'profit']]}
         />
       </section>
       <button className="text-link sales-cash-link" onClick={reports}>

@@ -14,7 +14,7 @@ For each line of a completed sale whose payout date is null, add the existing `p
 
 The full workspace snapshot supplies the all-time amount, independently of list filters, search and the Home period selector. The accounting pass exposes it as `unpaidProfit` alongside `unpaid`. Existing totals and export columns keep their established inputs. General business expenses are excluded from this sold-item profit measure.
 
-Sales reuses its semantic amount component, GBP formatter and positive-profit colour. The secondary value shares the typography of the existing two-column summary. Losses use the existing currency minus sign and neutral tone. The current incomplete-snapshot guard keeps partial totals from rendering.
+Sales uses the short explanation **Money still due to you** under the primary amount. A divider separates it from the smaller profit figure inside the same hero. Both use the existing GBP formatter, and the profit figure reuses the semantic amount component and positive-profit colour. Losses use the existing currency minus sign and neutral tone. Home provides **Total sales** and **Profit on sold items**. The current incomplete-snapshot guard keeps partial totals from rendering.
 
 ## Review evidence
 

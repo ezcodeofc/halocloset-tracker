@@ -166,11 +166,7 @@ test('actual Home reconciles the approved example before and after the recorded 
   const nav = navigation(page, info);
   await nav.getByRole('button', { name: 'Sales', exact: true }).click();
   const salesSummary = page.getByRole('region', { name: 'Workspace sales totals' });
-  await expect(salesSummary.getByRole('definition')).toHaveText([
-    '£515.00',
-    '£1,600.00',
-    '£885.00',
-  ]);
+  await expect(salesSummary.getByRole('definition')).toHaveText('£515.00');
   await expect(salesSummary.locator('.sales-hero strong')).toHaveText('£855.00');
   await page.getByRole('region', { name: 'Sales', exact: true }).getByRole('button').click();
   await page.getByRole('button', { name: 'Record payout', exact: true }).click();
@@ -178,10 +174,10 @@ test('actual Home reconciles the approved example before and after the recorded 
   await page.getByRole('dialog').getByRole('button', { name: 'Save payout' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(salesSummary.locator('.sales-hero strong')).toHaveText('£0.00');
-  await expect(salesSummary.getByRole('definition')).toHaveText(['£0.00', '£1,600.00', '£885.00']);
+  await expect(salesSummary.getByRole('definition')).toHaveText('£0.00');
   await nav.getByRole('button', { name: 'Home', exact: true }).click();
   await expect(profit(page)).toContainText('£850.00');
-  await expect(sales(page).first()).toHaveText('£1,600.00');
+  await expect(sales(page)).toHaveText(['£1,600.00', '£885.00']);
   await breakdown(page).click();
   await expect(payoutRows).toHaveText(['£1,780.00', '−£180.00', '£1,600.00', '£1,520.00', '£0.00']);
   await expect(stockCash).toContainText('£600.00');
@@ -297,11 +293,7 @@ test('Overview period buttons keep workspace balances and records while updating
   await navigation(page, info).getByRole('button', { name: 'Sales', exact: true }).click();
   const salesSummary = page.getByRole('region', { name: 'Workspace sales totals' });
   await expect(salesSummary.locator('.sales-hero strong')).toHaveText('£855.00');
-  await expect(salesSummary.getByRole('definition')).toHaveText([
-    '£515.00',
-    '£1,600.00',
-    '£885.00',
-  ]);
+  await expect(salesSummary.getByRole('definition')).toHaveText('£515.00');
   expect(await page.evaluate((key) => localStorage.getItem(key), DEMO_KEY)).toBe(saved);
 });
 

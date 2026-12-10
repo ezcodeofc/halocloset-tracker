@@ -181,7 +181,9 @@ for (const theme of ['light', 'dark']) {
   }, info) => {
     await start(page, info, fixture(), theme);
     await expect(summary(page).locator('.sales-hero strong')).toHaveText('£100.00');
-    await expect(summary(page).getByRole('definition')).toHaveText(['£50.00', '£140.00', '£80.00']);
+    await expect(summary(page).getByText('Money still due to you', { exact: true })).toBeVisible();
+    await expect(awaitingProfit(page)).toHaveText('£50.00');
+    await expect(summary(page).getByRole('term')).toHaveText(['Profit on awaiting payout items']);
     await expect(awaitingProfit(page)).toHaveClass('sales-positive');
     await page.screenshot({ path: info.outputPath('phase-8a-before-payout.png') });
     for (let i = 0; i < 2; i++) {
@@ -197,11 +199,7 @@ for (const theme of ['light', 'dark']) {
       await expect(dialog).not.toBeVisible();
       await expect(page.locator('.sales-row')).toHaveCount(1 - i);
       await expect(summary(page).locator('.sales-hero strong')).toHaveText('£0.00');
-      await expect(summary(page).getByRole('definition')).toHaveText([
-        i === 0 ? '−£10.00' : '£0.00',
-        '£140.00',
-        '£80.00',
-      ]);
+      await expect(awaitingProfit(page)).toHaveText(i === 0 ? '−£10.00' : '£0.00');
       await expect(awaitingProfit(page)).not.toHaveClass('sales-positive');
       await access(page);
       await page.evaluate(() => window.scrollTo(0, 0));
