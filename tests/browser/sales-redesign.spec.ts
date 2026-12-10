@@ -81,7 +81,7 @@ test('multi-item payout and refund preserve both lines and retained costs, then 
   sale.payout_on = null;
   await openDemo(page, data);
   await nav(page).getByRole('button', { name: 'Sales', exact: true }).click();
-  await expect(summary(page).getByRole('definition')).toHaveText(['£84.00', '£38.00']);
+  await expect(summary(page).getByRole('definition')).toHaveText('£38.00');
   await page.getByRole('searchbox', { name: 'Search sales' }).fill('wool scarf');
   const row = list(page).getByRole('button', { name: 'Canvas jacket + 1', exact: true });
   await row.click();
@@ -97,6 +97,7 @@ test('multi-item payout and refund preserve both lines and retained costs, then 
   await dialog.getByLabel('Payout received on').fill('2026-11-03');
   await dialog.getByRole('button', { name: 'Save payout' }).click();
   await expect(row).toHaveCount(0);
+  await expect(summary(page).getByRole('definition')).toHaveText('£0.00');
   await allSales(page).click();
   await row.click();
   await disclosure(page, 'Financial breakdown').click();
@@ -110,7 +111,7 @@ test('multi-item payout and refund preserve both lines and retained costs, then 
   await expect(row).toContainText('Refunded');
   await expect(row).toContainText('Original price');
   await expect(row).not.toContainText('profit');
-  await expect(summary(page).getByRole('definition')).toHaveText(['£0.00', '−£16.00']);
+  await expect(summary(page).getByRole('definition')).toHaveText('£0.00');
   await row.click();
   await expect(dialog.locator('.sales-detail-amounts').getByRole('definition').last()).toHaveText(
     '−£16.00',
@@ -130,8 +131,13 @@ test('multi-item payout and refund preserve both lines and retained costs, then 
   await dialog.getByLabel('Sale price').fill('32.00');
   await dialog.getByRole('button', { name: 'Confirm Sale' }).click();
   await expect(list(page).getByRole('button', { name: 'Wool scarf', exact: true })).toBeVisible();
+  await expect(summary(page).getByRole('definition')).toHaveText('£17.00');
   await allSales(page).click();
   await expect(row).toContainText('Refunded');
+  await nav(page).getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(
+    page.getByRole('region', { name: 'Sales and profit' }).getByRole('definition'),
+  ).toHaveText(['£32.00', '£1.00']);
 });
 
 test('cancels only eligible unpaid sales with retained costs and restores focus when a row leaves the filter', async ({
@@ -146,6 +152,8 @@ test('cancels only eligible unpaid sales with retained costs and restores focus 
   );
   await openDemo(page, data);
   await nav(page).getByRole('button', { name: 'Sales', exact: true }).click();
+  const awaitingProfit = summary(page).locator('.sales-awaiting-profit').getByRole('definition');
+  await expect(awaitingProfit).toHaveText('−£3.00');
   await list(page).getByRole('button', { name: 'Fee-bearing jumper' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('button', { name: 'Cancel sale', exact: true })).toHaveCount(0);
@@ -165,6 +173,7 @@ test('cancels only eligible unpaid sales with retained costs and restores focus 
   await dialog.getByLabel('Cancellation date').fill('2026-12-02');
   await dialog.getByRole('button', { name: 'Confirm cancellation' }).click();
   await expect(jacket).toHaveCount(0);
+  await expect(awaitingProfit).toHaveText('−£4.00');
   await expect(page.getByRole('button', { name: 'Awaiting payout', exact: true })).toBeFocused();
   await allSales(page).click();
   await expect(jacket).toContainText('Cancelled');
@@ -212,7 +221,7 @@ test('records a paid sale with optional costs, order details and payout date', a
   await expect(dialog).toContainText('Estimated profit £12.11');
   await dialog.getByRole('button', { name: 'Confirm Sale' }).click();
   await expect(allSales(page)).toHaveAttribute('aria-pressed', 'true');
-  await expect(summary(page).getByRole('definition')).toHaveText(['£24.00', '£12.11']);
+  await expect(summary(page).getByRole('definition')).toHaveText('£0.00');
   await list(page).getByRole('button', { name: 'Checked wool skirt' }).click();
   await expect(dialog).toContainText('Paid');
   await expect(dialog).toContainText('Whatnot');
@@ -254,14 +263,24 @@ for (const theme of ['light', 'dark']) {
     await openDemo(page, data, theme);
     await nav(page).getByRole('button', { name: 'Sales', exact: true }).click();
     await expect(summary(page).locator('.sales-hero strong')).toHaveText('£1,000,001.00');
+    await expect(
+      summary(page).locator('.sales-awaiting-profit').getByRole('definition'),
+    ).toHaveText('£999,963.00');
     await expect(list(page).getByRole('button', { name: 'Negative margin sample' })).toContainText(
       '−£18.00 profit',
     );
     for (const width of [320, 375, 390, 430, 768, 1440]) {
-      await page.setViewportSize({ width, height: 844 });
+      await page.setViewportSize({
+        width,
+        height: width === 1440 ? 1000 : width === 375 ? 812 : 844,
+      });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
+      if ([375, 390, 1440].includes(width)) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({ path: info.outputPath(`phase-8a-large-${width}.png`) });
+      }
       const last = list(page).getByRole('button').last();
       await last.evaluate((el) => el.scrollIntoView({ block: 'end' }));
       const fixedNav = page.getByRole('navigation', { name: 'Mobile navigation' });
@@ -283,6 +302,8 @@ for (const theme of ['light', 'dark']) {
           .locator('.modal-body')
           .evaluate((body) => body.scrollWidth <= body.clientWidth),
       ).toBe(true);
+      if (width === 390)
+        await page.screenshot({ path: info.outputPath('phase-8a-sale-detail-390.png') });
       if (width === 375 || width === 1440) {
         const result = await new AxeBuilder({ page })
           .include('dialog')

@@ -10,9 +10,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Development workflow
 
-- Start from the latest approved `feature/halocloset-2.0` checkpoint in the private canonical repository and create a short-lived `ezcodeofc/` branch. Keep the original local history outside this repository.
+- Start each new feature on its own short-lived `ezcodeofc/` branch from the latest approved `feature/halocloset-2.0` checkpoint in the private canonical repository. Keep the original local history outside this repository.
 - Commit and push the initial changes on the temporary branch, then open a draft PR targeting `feature/halocloset-2.0`. Keep related refinements on that branch and PR. Include scope, validation, limitations, financial and security implications, and migration, dependency and configuration status. Include checkpoint documentation in the reviewed PR wherever practical.
 - Obtain explicit user approval before merging and use a standard GitHub merge commit. Direct implementation pushes to the feature branch, squash merges, rebases, force pushes and history rewrites are prohibited. Preserve merged PRs as the permanent review record.
+- Before merging any PR, verify that its head includes the current target branch tip. If the target advanced, merge its tip into the working branch and rerun required checks on the updated head. For a release into `main`, bring any missing `main` commits into the protected feature branch through a separate reviewed merge PR.
 - After the approved merge, fast-forward the local feature branch, verify source and ancestry, and preserve local evidence. Check dependent worktrees and uncommitted or unmerged work before safely deleting the merged temporary branch locally and remotely.
 - Release through a consolidated feature-to-`main` PR. Branch production hotfixes from protected `main` and integrate them into the feature branch through a separate reviewed PR.
 - Use the commands and supported tooling in [README.md](README.md). Run type, format, unit, isolated database, browser and build checks as relevant to the change.

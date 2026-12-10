@@ -19,7 +19,7 @@ function fixture() {
       title,
       purchased_on: '2026-10-01',
       source: 'Synthetic review',
-      purchase_pence: 1000,
+      purchase_pence: title === 'Unpaid jacket' ? 4000 : 1000,
       additional_pence: 0,
       count: 1,
       photo_path: null,
@@ -27,7 +27,7 @@ function fixture() {
     });
     data = demoCommand(data, 'sale', {
       item_id: data.items.at(-1)!.id,
-      gross_pence: title === 'Zero-value sale' ? 0 : 4000,
+      gross_pence: title === 'Zero-value sale' ? 0 : title === 'Unpaid jacket' ? 10000 : 4000,
       shipping_pence: 0,
       fees_pence: 0,
       packaging_pence: 0,
@@ -83,6 +83,12 @@ const filter = (page: Page) => page.getByRole('group', { name: 'Payout selection
 const all = (page: Page) => filter(page).getByRole('button', { name: 'All sales', exact: true });
 const awaiting = (page: Page) =>
   filter(page).getByRole('button', { name: 'Awaiting payout', exact: true });
+const summary = (page: Page) => page.getByRole('region', { name: 'Workspace sales totals' });
+const awaitingProfit = (page: Page) =>
+  summary(page)
+    .getByRole('term')
+    .filter({ hasText: /^Profit on awaiting payout items$/ })
+    .locator('+ dd');
 async function access(page: Page) {
   expect(
     (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations,
@@ -151,8 +157,10 @@ for (const theme of ['light', 'dark']) {
     });
     await page.getByLabel('Search sales').fill('Paid dress');
     await expect(page.locator('.sales-row')).toHaveCount(1);
+    await expect(awaitingProfit(page)).toHaveText('£50.00');
     await awaiting(page).click();
     await expect(page.getByText('No matching sales', { exact: true })).toBeVisible();
+    await expect(awaitingProfit(page)).toHaveText('£50.00');
     await page.getByLabel('Search sales').fill('');
     await expect(page.locator('.sales-row')).toHaveCount(2);
     await all(page).click();
@@ -172,6 +180,12 @@ for (const theme of ['light', 'dark']) {
     page,
   }, info) => {
     await start(page, info, fixture(), theme);
+    await expect(summary(page).locator('.sales-hero strong')).toHaveText('£100.00');
+    await expect(summary(page).getByText('Money still due to you', { exact: true })).toBeVisible();
+    await expect(awaitingProfit(page)).toHaveText('£50.00');
+    await expect(summary(page).getByRole('term')).toHaveText(['Profit on awaiting payout items']);
+    await expect(awaitingProfit(page)).toHaveClass('sales-positive');
+    await page.screenshot({ path: info.outputPath('phase-8a-before-payout.png') });
     for (let i = 0; i < 2; i++) {
       await page
         .getByRole('region', { name: 'Sales', exact: true })
@@ -184,6 +198,14 @@ for (const theme of ['light', 'dark']) {
       await dialog.getByRole('button', { name: 'Save payout' }).click();
       await expect(dialog).not.toBeVisible();
       await expect(page.locator('.sales-row')).toHaveCount(1 - i);
+      await expect(summary(page).locator('.sales-hero strong')).toHaveText('£0.00');
+      await expect(awaitingProfit(page)).toHaveText(i === 0 ? '−£10.00' : '£0.00');
+      await expect(awaitingProfit(page)).not.toHaveClass('sales-positive');
+      await access(page);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({
+        path: info.outputPath(i === 0 ? 'phase-8a-negative.png' : 'phase-8a-all-payouts.png'),
+      });
     }
     await expect(page.getByText('No sales awaiting payout', { exact: true })).toBeVisible();
     await access(page);
@@ -209,6 +231,7 @@ for (const theme of ['light', 'dark']) {
 
 test('empty sales keep the existing first-sale guidance', async ({ page }, info) => {
   await start(page, info, emptyDemo());
+  await expect(awaitingProfit(page)).toHaveText('£0.00');
   await expect(page.getByText('No sales recorded yet', { exact: true })).toBeVisible();
   await all(page).click();
   await expect(page.getByText('No sales recorded yet', { exact: true })).toBeVisible();
@@ -229,6 +252,7 @@ test('opening Sales after a resale resets All and keeps the refunded sale as his
   await expect(dialog).not.toBeVisible();
   await expect(awaiting(page)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.sales-row')).toHaveCount(3);
+  await expect(awaitingProfit(page)).toHaveText('£65.00');
   await expect(
     page.locator('.sales-row .sales-status').filter({ hasText: 'Refunded' }),
   ).toHaveCount(0);
@@ -257,7 +281,9 @@ test('filters and counts include an outstanding sale after 1,000 recorded payout
   await start(page, info, data);
   await expect(page.locator('.sales-row')).toHaveCount(1);
   await expect(page.getByRole('status')).toHaveText('1 sale shown');
+  await expect(awaitingProfit(page)).toHaveText('£60.00');
   await all(page).click();
   await expect(page.locator('.sales-row')).toHaveCount(1001);
   await expect(page.getByRole('status')).toHaveText('1001 sales shown');
+  await expect(awaitingProfit(page)).toHaveText('£60.00');
 });

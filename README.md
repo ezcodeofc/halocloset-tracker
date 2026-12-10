@@ -75,7 +75,7 @@ For multi-session sale-price tests, initialise a disposable PostgreSQL 17 or 18 
 
 ## Work across devices
 
-Fetch from the private canonical repository. Start from the latest approved checkpoint on `feature/halocloset-2.0` and verify its commit before branching.
+Fetch from the private canonical repository. Start each new feature on its own temporary branch from the latest approved checkpoint on `feature/halocloset-2.0`. Verify the checkpoint commit before branching.
 
 ```sh
 git switch feature/halocloset-2.0
@@ -92,6 +92,8 @@ git push -u origin ezcodeofc/your-change
 Open a draft PR into `feature/halocloset-2.0` after the initial push. Continue related refinements in the same branch and PR. Describe scope, validation, limitations, financial and security implications, and migration, dependency and configuration status. Include checkpoint updates in the reviewed PR wherever practical. Review the full diff and check for environment files, real records or media, generated output and deployment settings before publishing. The [PR workflow](.github/workflows/pr-validation.yml) checks dependency installation, types, formatting, Vitest, isolated PostgreSQL concurrency, the production build and secrets. Run browser acceptance locally as the change warrants.
 
 Obtain explicit user approval before merging and select **Create a merge commit** on GitHub. Preserve the approved ancestry and merged PR as the permanent review record. Direct implementation pushes to the feature branch, squash merges, rebases, force pushes and history rewrites are prohibited.
+
+Before merging any PR, fetch the current target tip and verify that it is an ancestor of the PR head. If the target advanced, merge it into the working branch and rerun the required checks on the updated head. For a feature-to-`main` release, integrate missing `main` commits into the protected feature branch through a separate reviewed merge PR, then recheck the release PR.
 
 After the merge, fetch and fast-forward your local feature branch. Compare its tree with the reviewed source, verify the reviewed head is an ancestor, and preserve local evidence outside Git. Check `git worktree list --porcelain`, worktree status and both local and remote tips for dependent checkouts or unmerged work. Once those checks pass, delete the merged temporary branch with `git branch -d` and remove its remote branch. Authenticate on each device and resume work from the existing remote review branch when needed. Keep original local history and backups outside the GitHub clone.
 
