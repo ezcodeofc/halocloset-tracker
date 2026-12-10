@@ -158,14 +158,16 @@ export default function Sales({
   });
   return (
     <div className="sales-page">
-      <section className="sales-hero" aria-label="Workspace sales totals">
-        <h2>Awaiting payout</h2>
-        <strong>{money(summary.unpaid)}</strong>
-        <p>Money still due to you</p>
-        <Amounts
-          className="sales-awaiting-profit"
-          values={[['Profit on awaiting payout items', summary.unpaidProfit, 'profit']]}
-        />
+      <section aria-label="Workspace sales totals">
+        <div className="sales-hero">
+          <h2>Awaiting payout</h2>
+          <strong>{money(summary.unpaid)}</strong>
+          <p>Money still due to you</p>
+          <Amounts
+            className="sales-awaiting-profit"
+            values={[['Profit on awaiting payout items', summary.unpaidProfit, 'profit']]}
+          />
+        </div>
       </section>
       <button className="text-link sales-cash-link" onClick={reports}>
         Cash reconciliation in Reports <ArrowRight size={16} aria-hidden="true" />
