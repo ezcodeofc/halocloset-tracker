@@ -34,21 +34,11 @@
   flex: none;
   white-space: nowrap;
 }
-.sales-overview {
+.sales-hero {
   background: var(--stock-surface);
   border: 1px solid var(--stock-line);
   border-radius: 16px;
-}
-.sales-hero {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 2px 20px;
   padding: clamp(15px, 3vw, 25px);
-}
-.sales-hero > div {
-  min-width: 0;
 }
 .sales-hero h2 {
   font-size: 15px;
@@ -66,39 +56,37 @@
   overflow-wrap: anywhere;
 }
 .sales-hero p,
-.sales-hero > span,
 .sales-note {
   color: var(--stock-muted);
   font-size: 13px;
   line-height: 1.45;
 }
-.sales-hero > span {
-  font-size: 12px;
+.sales-awaiting-profit {
+  margin: clamp(11px, 2.6vw, 18px) 0 0;
+  padding-top: clamp(11px, 2.6vw, 18px);
+  border-top: 1px solid var(--stock-line);
 }
-.sales-summary,
 .sales-detail-amounts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0;
   border-top: 1px solid var(--stock-line);
 }
-.sales-summary > div,
 .sales-detail-amounts > div {
   min-width: 0;
   padding: clamp(11px, 2.6vw, 18px) clamp(13px, 3vw, 25px);
 }
-.sales-summary > div + div,
 .sales-detail-amounts > div + div {
   border-inline-start: 1px solid var(--stock-line);
 }
-.sales-summary dt,
+.sales-awaiting-profit dt,
 .sales-detail-amounts dt {
   color: var(--stock-muted);
   font-size: 12px;
   line-height: 1.35;
   margin-bottom: 3px;
 }
-.sales-summary dd,
+.sales-awaiting-profit dd,
 .sales-detail-amounts dd {
   font-size: clamp(19px, 4.4vw, 29px);
   font-weight: 640;
@@ -106,6 +94,9 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.035em;
   overflow-wrap: anywhere;
+}
+.sales-awaiting-profit dd {
+  font-size: clamp(23px, 5.6vw, 36px);
 }
 :is(.sales-screen, .sales-dialog) .sales-positive {
   color: var(--stock-positive);

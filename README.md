@@ -75,27 +75,63 @@ For multi-session sale-price tests, initialise a disposable PostgreSQL 17 or 18 
 
 ## Work across devices
 
-Fetch from the private canonical repository. Start from the latest approved checkpoint on `feature/halocloset-2.0` and verify its commit before branching.
+Use the dedicated feature workflow once the validation workflow is on protected `main` and the approved `FeatureProtection` ruleset covers `feature/*`. Create one `feature/<slug>` integration branch per feature from the latest protected `main`. Use a single slug, such as `feature/photo-cleanup`. Phase 8A keeps [PR #15](https://github.com/ezcodeofc/halocloset-tracker/pull/15) and `feature/halocloset-2.0` as its review and integration records.
+
+For rollout, verify the seed workflow on `main` before seeking explicit approval to widen FeatureProtection. Then verify the effective rules for the historical branch and a new `feature/<slug>` name, and confirm both checks appear on the first implementation PR.
+
+Fetch from the private canonical repository and verify both required GitHub Actions checks succeeded on the exact `origin/main` SHA. If the checks are missing or stale, create a fresh temporary seed ref pointing at that SHA. Its push runs **Tracker validation** and **Secret scan**. Verify both results on the seed SHA from that push, then fetch again and confirm `main` still points at it before creating the protected feature branch. If `main` advanced, validate the new tip. The following Bash example uses `your-change` as the slug.
 
 ```sh
-git switch feature/halocloset-2.0
-git pull --ff-only
-git switch -c ezcodeofc/your-change
-# After editing, review the changes and stage each intended file.
+slug=your-change
+main_sha=$(git fetch --no-tags origin >&2 && git rev-parse --verify origin/main)
+```
+
+If that SHA needs fresh checks, push the temporary seed ref.
+
+```sh
+seed_ref="ezcodeofc/feature-seed-${slug}-$(git rev-parse --short "$main_sha")-$(date -u +%Y%m%d%H%M%S)"
+test -n "$main_sha" && git push origin "$main_sha:refs/heads/$seed_ref"
+```
+
+Once the seed SHA is verified, create the integration branch at that commit, publish the new ref, and make implementation commits on a separate branch.
+
+```sh
+git fetch --no-tags origin &&
+  test "$(git rev-parse origin/main)" = "$main_sha" &&
+  git switch -c "feature/$slug" "$main_sha" &&
+  git push -u origin "feature/$slug" &&
+  git switch -c "ezcodeofc/$slug"
+```
+
+After editing on the implementation branch, review and stage each intended file.
+
+```sh
 git status --short
 git add path/to/changed-file
 git diff --cached
 git commit -m "Describe the change"
-git push -u origin ezcodeofc/your-change
+git push -u origin "ezcodeofc/$slug"
 ```
 
-Open a draft PR into `feature/halocloset-2.0` after the initial push. Continue related refinements in the same branch and PR. Describe scope, validation, limitations, financial and security implications, and migration, dependency and configuration status. Include checkpoint updates in the reviewed PR wherever practical. Review the full diff and check for environment files, real records or media, generated output and deployment settings before publishing. The [PR workflow](.github/workflows/pr-validation.yml) checks dependency installation, types, formatting, Vitest, isolated PostgreSQL concurrency, the production build and secrets. Run browser acceptance locally as the change warrants.
+Open a draft PR into the dedicated `feature/<slug>` branch after the initial push. Continue related refinements in the same branch and PR. Describe scope, validation, limitations, financial and security implications, and migration, dependency and configuration status. Include checkpoint updates in the reviewed PR wherever practical. Review the full diff and check for environment files, real records or media, generated output and deployment settings before publishing. The [PR workflow](.github/workflows/pr-validation.yml) checks dependency installation, types, formatting, Vitest, isolated PostgreSQL concurrency, the production build and secrets. Run browser acceptance locally as the change warrants.
 
-Obtain explicit user approval before merging and select **Create a merge commit** on GitHub. Preserve the approved ancestry and merged PR as the permanent review record. Direct implementation pushes to the feature branch, squash merges, rebases, force pushes and history rewrites are prohibited.
+Rebase an unpublished temporary `ezcodeofc/*` implementation branch onto its current feature target as needed. For a published temporary development branch, rebase only when you control it exclusively and have confirmed that no other work depends on it. Verify and record its remote tip SHA before rebasing. When publishing the rewritten history, set `branch` to that temporary branch name and `expected_sha` to the verified remote SHA.
+
+```sh
+git push --force-with-lease="refs/heads/$branch:$expected_sha" origin "HEAD:refs/heads/$branch"
+```
+
+If the lease is rejected, inspect the remote changes before proceeding. Unconditional force pushes are prohibited. Perform routine rebases before final review and approval. Rebasing an already reviewed branch invalidates its previous approval. Rerun validation and obtain fresh explicit approval for the new exact head SHA.
+
+Use **Create a merge commit** for implementation PRs into feature branches and release PRs into `main`, after explicit user approval. GitHub squash merges and rebase-and-merge are prohibited. Never rebase, force-push, or rewrite protected feature branches, `main`, historical checkpoints, or approved merged history. Route implementation changes through reviewed PRs and preserve merged PRs as the permanent review record.
+
+Immediately before every merge, fetch the latest target branch tip and verify it is an ancestor of the PR head. If the target advanced, merge it into the temporary branch or rebase that branch under the policy above. Rerun the required checks and obtain approval for the updated head. For a feature-to-`main` release, start a temporary sync branch from the protected feature tip, merge `origin/main` into it, and open a separate sync PR into the feature branch. Review its tree and ancestry, run the required checks and obtain explicit approval before merging. Recheck the release PR against the latest `main`.
 
 After the merge, fetch and fast-forward your local feature branch. Compare its tree with the reviewed source, verify the reviewed head is an ancestor, and preserve local evidence outside Git. Check `git worktree list --porcelain`, worktree status and both local and remote tips for dependent checkouts or unmerged work. Once those checks pass, delete the merged temporary branch with `git branch -d` and remove its remote branch. Authenticate on each device and resume work from the existing remote review branch when needed. Keep original local history and backups outside the GitHub clone.
 
-Open a consolidated release PR from the approved feature branch into protected `main`. Require successful **Tracker validation** and **Secret scan** checks on both protected branches. Branch production hotfixes from protected `main`, then integrate the reviewed hotfix into the feature branch through a separate PR.
+Open a release PR from the approved integration branch into protected `main`. Require successful **Tracker validation** and **Secret scan** on the final reviewed revision. Branch production hotfixes from protected `main` and bring their ancestry into affected features through a separate reviewed sync PR.
+
+Preserve `feature/halocloset-2.0` and the `checkpoint/*` tags. With deletion protection active, retain completed remote feature branches and record their final tips and merged release PRs. Retire their local branches and temporary implementation or seed refs only after verifying that their exact tips are reachable from a retained protected branch and that no open PR, worktree or unmerged work depends on them. Keep deletion rules and bypass settings in force during cleanup.
 
 ## Prepare an explicitly approved production release
 
@@ -103,8 +139,8 @@ HaloCloset 2.0 was released manually on 4 December 2026. Until the Git integrati
 
 After activation, follow this release procedure.
 
-1. Start from the approved feature checkpoint on a temporary branch. Open a draft PR into `feature/halocloset-2.0`, pass **Tracker validation** and **Secret scan**, and obtain explicit user approval. Use a standard GitHub merge commit and follow the [safe branch cleanup procedure](#work-across-devices).
-2. Open a consolidated release PR from the protected feature branch into protected `main`. Verify the exact source and successful **Tracker validation** and **Secret scan** on the final PR revision. Record the production targets, expected changes, verification and rollback. Obtain separate explicit approval for any migration or live-data test in the release scope.
+1. Complete the implementation PR into its dedicated protected feature branch using the [feature workflow](#work-across-devices). Pass **Tracker validation** and **Secret scan**, obtain explicit user approval, and use a standard GitHub merge commit.
+2. Open a release PR from the protected feature branch into protected `main`. Fetch both refs immediately before merging. The first count from `git rev-list --left-right --count origin/main...origin/feature/your-change` must be zero. Verify the exact source and successful **Tracker validation** and **Secret scan** on the final revision. If `main` advances, repeat the reviewed sync and refresh the checks and approval. Record the production targets, expected changes, verification and rollback. Obtain separate explicit approval for any migration or live-data test in the release scope.
 3. Obtain explicit user approval to merge the reviewed revision **and automatically deploy it** to the production tracker. Use **Create a merge commit**. GitHub gates the merge. Vercel builds `main` and promotes a successful production deployment.
 4. Verify the merged SHA, the Vercel deployment’s source SHA and READY status, and the deployment serving the production hostname. Run the authorised smoke checks, record acceptance and retain rollback evidence.
 

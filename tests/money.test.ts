@@ -108,6 +108,7 @@ describe('stock and sales accounting', () => {
     expect(totals(d, '2026-04-06', '2026-04-30').profit).toBe(-1842);
     expect(totals(d, '2026-05-01', '2026-05-31').profit).toBe(1367);
     expect(totals(d).profit).toBe(-475);
+    expect(totals(d).unpaidProfit).toBe(0);
     expect(totals(d).stockCost).toBe(10101);
     expect(totals(d).refunds).toBe(2000);
     expect(d.items[0].status).toBe('returned');
@@ -120,6 +121,7 @@ describe('stock and sales accounting', () => {
     expect(() => demoCommand(d, 'sale', sale(d.items[0].id))).toThrow(/previous return/);
     d = demoCommand(d, 'sale', { ...sale(d.items[0].id), sold_on: '2026-05-05', payout_on: null });
     expect(d.sales).toHaveLength(2);
+    expect(totals(d)).toMatchObject({ unpaid: 1900, unpaidProfit: -1842, profit: -2317 });
     expect(() =>
       demoCommand(d, 'allocate', {
         lot_id: d.lots[0].id,

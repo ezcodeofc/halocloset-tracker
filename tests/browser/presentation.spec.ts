@@ -374,7 +374,7 @@ test('sales after refunds excludes reversals while profit, actual cash and Repor
   await nav(page, info).getByRole('button', { name: 'Sales', exact: true }).click();
   await expect(
     page.getByRole('region', { name: 'Workspace sales totals' }).getByRole('definition'),
-  ).toHaveText(['£40.00', '£26.00']);
+  ).toHaveText('£0.00');
   await nav(page, info).getByRole('button', { name: 'Home', exact: true }).click();
   await page.locator('summary').filter({ hasText: 'Financial breakdown' }).click();
   await expect(page.getByRole('region', { name: 'Stock and cash' })).toContainText('£6.00');

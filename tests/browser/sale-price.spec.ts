@@ -87,6 +87,9 @@ for (const theme of ['light', 'dark']) {
     const trigger = row.getByRole('button');
     const summary = page.getByRole('region', { name: 'Workspace sales totals' });
     await expect(summary.locator('.sales-hero strong')).toHaveText('£20.00');
+    await expect(summary.locator('.sales-awaiting-profit').getByRole('definition')).toHaveText(
+      '£13.86',
+    );
     await trigger.click();
     const sale = page.getByRole('dialog', { name: 'Sale details' });
     const edit = sale.getByRole('button', { name: 'Edit sale price' });
@@ -123,6 +126,9 @@ for (const theme of ['light', 'dark']) {
     await expect(row).toContainText('£24.00');
     await expect(row).toContainText('£17.86 profit');
     await expect(summary.locator('.sales-hero strong')).toHaveText('£24.00');
+    await expect(summary.locator('.sales-awaiting-profit').getByRole('definition')).toHaveText(
+      '£17.86',
+    );
     const nav = page.getByRole('navigation', {
       name: info.project.name === 'desktop' ? 'Main navigation' : 'Mobile navigation',
     });
