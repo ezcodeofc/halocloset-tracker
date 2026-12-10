@@ -164,6 +164,10 @@ export default function Sales({
             <h2>Awaiting payout</h2>
             <strong>{money(summary.unpaid)}</strong>
             <p>Completed sales after recorded platform fees.</p>
+            <Amounts
+              className="sales-awaiting-profit"
+              values={[['Profit on awaiting payout items', summary.unpaidProfit, 'profit']]}
+            />
           </div>
           <span>All-time workspace totals</span>
         </div>

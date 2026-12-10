@@ -75,6 +75,9 @@
 .sales-hero > span {
   font-size: 12px;
 }
+.sales-awaiting-profit {
+  margin: clamp(11px, 2.6vw, 18px) 0 0;
+}
 .sales-summary,
 .sales-detail-amounts {
   display: grid;
@@ -91,6 +94,7 @@
 .sales-detail-amounts > div + div {
   border-inline-start: 1px solid var(--stock-line);
 }
+.sales-awaiting-profit dt,
 .sales-summary dt,
 .sales-detail-amounts dt {
   color: var(--stock-muted);
@@ -98,6 +102,7 @@
   line-height: 1.35;
   margin-bottom: 3px;
 }
+.sales-awaiting-profit dd,
 .sales-summary dd,
 .sales-detail-amounts dd {
   font-size: clamp(19px, 4.4vw, 29px);

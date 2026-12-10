@@ -148,6 +148,7 @@ export function account(
   const months = new Map<string, Flow>();
   const platforms = new Map<string | null, Flow>();
   let unpaid = 0;
+  let unpaidProfit = 0;
   let hasActivity = false;
 
   function book(day: string | null, apply: (flow: Flow) => void, channel?: string | null) {
@@ -199,7 +200,10 @@ export function account(
     book(sale.payout_on, (flow) => {
       flow.receipts += payout;
     });
-    if (sale.state === 'completed' && !sale.payout_on) unpaid += payout;
+    if (sale.state === 'completed' && !sale.payout_on) {
+      unpaid += payout;
+      if (sale.payout_on === null) unpaidProfit += profit(line);
+    }
   }
 
   const stock = unsoldItems(data.items);
@@ -212,6 +216,7 @@ export function account(
         .filter((item) => item.status === 'archived')
         .reduce((sum, item) => sum + item.cost_pence, 0),
       unpaid,
+      unpaidProfit,
     },
     months,
     platforms,
